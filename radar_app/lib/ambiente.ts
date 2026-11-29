@@ -10,7 +10,9 @@
  *   que se sabe e a conta fica marcada "a investigar"; duas ou mais faltando ficam fora do mapa (contadas).
  * Método de leitura visual: não muda nota, classe nem critério. Função pura; testes em scripts/tests/ambiente.test.mjs.
  */
-import { DIMENSOES, PESOS, REGRAS, ajusteClima, type Dimensao, type ModoClima } from './prioridade-config';
+import { DIMENSOES, PESOS, REGRAS_ANTERIOR, regrasDo, ajusteClima, type Dimensao, type ModoClima } from './prioridade-config';
+
+type Regras = typeof REGRAS_ANTERIOR;
 import type { LinhaPrioridade } from './prioridade-filtros';
 
 export type FaixaAmbiente = 'centro' | 'proximo' | 'aproximacao' | 'distante';
@@ -72,8 +74,8 @@ function hash(s: string) {
  * o maior entre a soma do que falta em cada uma até o mínimo e o que falta na soma ponderada para a média chegar
  * ao piso de A2, convertido em pontos pela dimensão de maior peso.
  */
-export function pontosQueFaltam(notas: Partial<Record<Dimensao, number>>, modo: ModoClima = 'media'): number {
-  const r = REGRAS.A2;
+export function pontosQueFaltam(notas: Partial<Record<Dimensao, number>>, modo: ModoClima = 'media', R: Regras = REGRAS_ANTERIOR): number {
+  const r = R.A2;
   const ds = DIMENSOES.filter(d => notas[d] !== undefined);
   if (!ds.length) return 0;
   const porDimensao = ds.reduce((s, d) => s + Math.max(0, r.minimos[d] - notas[d]!), 0);
@@ -117,7 +119,8 @@ export function ambiente(linhas: LinhaPrioridade[]): Ambiente {
       continue;
     }
     const aInvestigar = faltantes.length === 1;
-    let falta = v.situacaoSweetSpot === 'sweet_spot' ? 0 : pontosQueFaltam(notas, v.modoClima);
+    const R = regrasDo(v.modelo ?? 'anterior');
+    let falta = v.situacaoSweetSpot === 'sweet_spot' ? 0 : pontosQueFaltam(notas, v.modoClima, R);
     let faixa = faixaPorFalta(falta);
     // candidata: a faltante, se vier alta o bastante, leva ao sweet spot; fica em "próximo"
     if (v.situacaoSweetSpot === 'candidata') faixa = 'proximo';
@@ -136,17 +139,17 @@ export function ambiente(linhas: LinhaPrioridade[]): Ambiente {
       // a sobra pesa como a dimensão pesa na nota: o Clima (peso 0,5, sem mínimo) não puxa como uma força cheia
       // no modo ancorado o Clima só ajusta (±0,25): puxa pelo tamanho do ajuste, não como uma dimensão
       const peso = v.modoClima === 'ancorado' ? (d === 'clima' ? 0.25 : 1) : PESOS[d];
-      const sobra = notas[d] === undefined ? 0 : Math.max(0, notas[d]! - REGRAS.A2.minimos[d]) * peso;
+      const sobra = notas[d] === undefined ? 0 : Math.max(0, notas[d]! - R.A2.minimos[d]) * peso;
       x += EIXO[d][0] * sobra;
       y += EIXO[d][1] * sobra;
       if (sobra > melhor + 1e-9) (melhor = sobra), (forca = d);
       // lacuna: a dimensão conhecida mais abaixo do mínimo; sem nenhuma abaixo, a faltante
-      const abaixoDoMinimo = notas[d] === undefined ? 0 : REGRAS.A2.minimos[d] - notas[d]!;
+      const abaixoDoMinimo = notas[d] === undefined ? 0 : R.A2.minimos[d] - notas[d]!;
       if (abaixoDoMinimo > 1e-9 && abaixoDoMinimo > maior) (maior = abaixoDoMinimo), (lacuna = d);
     }
     if (!lacuna && faltantes.length) lacuna = faltantes[0]!;
     // nenhuma abaixo do mínimo e nada faltando: o que segura é a nota integrada; aponta a mais fraca
-    if (!lacuna && v.situacaoSweetSpot !== 'sweet_spot') lacuna = DIMENSOES.reduce((a, d) => (notas[d]! - REGRAS.A2.minimos[d] < notas[a]! - REGRAS.A2.minimos[a] ? d : a));
+    if (!lacuna && v.situacaoSweetSpot !== 'sweet_spot') lacuna = DIMENSOES.reduce((a, d) => (notas[d]! - R.A2.minimos[d] < notas[a]! - R.A2.minimos[a] ? d : a));
     const h = hash(l.contaId);
     const base = Math.hypot(x, y) < 1e-6 ? h * 2 * Math.PI : Math.atan2(y, x);
     const h2 = hash(`${l.contaId}·r`);

@@ -9,8 +9,10 @@
  * - Ausência do OGI conta como dimensão faltante (como as outras): classifica com até `maxFaltantes` faltando.
  * Função pura; testes em scripts/tests/ogi.test.mjs.
  */
-import { DIMENSOES, PESOS, REGRAS, TOLERANCIA, type Classe, type Dimensao } from './prioridade-config';
-import { classificar, type Notas } from './prioridade';
+import { DIMENSOES, PESOS, REGRAS_ANTERIOR as REGRAS, TOLERANCIA, type Classe, type Dimensao } from './prioridade-config';
+import { classificar as classificarBase, type Notas } from './prioridade';
+// a simulação do OGI foi documentada sobre as regras de 27/11 (sweet spot ≥ 4); fica nelas para comparar
+const classificar = (n: Partial<Notas>) => classificarBase(n, 'media', REGRAS);
 
 export const PESO_OGI = 1;
 export const MINIMO_OGI_SWEET = 3;

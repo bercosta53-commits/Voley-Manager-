@@ -1,6 +1,6 @@
 import type { LinhaPrioridade } from './prioridade-filtros';
 import { visaoIntegrada, type DimensaoIntegrada } from './prioridade';
-import { DIMENSOES, type Dimensao, type ModoClima } from './prioridade-config';
+import { DIMENSOES, type Dimensao, type ModoClima, type ModeloPrioridade } from './prioridade-config';
 
 /**
  * S-1: o navegador recebe só as quatro dimensões de cada conta, sem o que é vazio, padrão ou igual em todas
@@ -8,7 +8,7 @@ import { DIMENSOES, type Dimensao, type ModoClima } from './prioridade-config';
  * do cálculo é barata; mandar o resultado pronto custava mais que a própria base.
  */
 export type DimensaoCompacta = Partial<Omit<DimensaoIntegrada, 'origem'>>;
-export type LinhaTransporte = Omit<LinhaPrioridade, 'visao'> & { dims: Record<Dimensao, DimensaoCompacta>; /** como o Clima entra na nota (o servidor decide) */ modoClima?: ModoClima };
+export type LinhaTransporte = Omit<LinhaPrioridade, 'visao'> & { dims: Record<Dimensao, DimensaoCompacta>; /** como o Clima entra na nota (o servidor decide) */ modoClima?: ModoClima; /** modelo de prioridade (ausente = anterior) */ modelo?: ModeloPrioridade };
 
 const PADRAO: Omit<DimensaoIntegrada, 'origem'> = {
   nota: null, resumo: null, status: 'avaliada', motivoSemNota: null, semAchados: false, entraNoCalculo: false,
@@ -42,8 +42,8 @@ export function expandirDimensao(c: DimensaoCompacta): DimensaoIntegrada {
 
 /** No navegador: devolve as linhas com a visão integrada recalculada pelas mesmas regras do servidor. */
 export function expandirLinhas(ls: LinhaTransporte[], ocultas: Dimensao[] = []): LinhaPrioridade[] {
-  return ls.map(({ dims, modoClima, ...resto }) => {
+  return ls.map(({ dims, modoClima, modelo, ...resto }) => {
     const dimensoes = Object.fromEntries(DIMENSOES.map(d => [d, expandirDimensao(dims[d] ?? {})])) as Record<Dimensao, DimensaoIntegrada>;
-    return { ...resto, visao: visaoIntegrada(resto.contaId, dimensoes, { ocultas, modoClima: modoClima ?? 'media' }) };
+    return { ...resto, visao: visaoIntegrada(resto.contaId, dimensoes, { ocultas, modoClima: modoClima ?? 'media', modelo: modelo ?? 'anterior' }) };
   });
 }

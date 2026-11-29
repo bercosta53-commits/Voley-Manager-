@@ -26,7 +26,7 @@ import { CruzarDimensoes, MatrizSetorPrioridade, ResumoDoSetor } from './visoes'
 import { dataCurta } from '@/lib/utils';
 
 const SITUACOES: { id: SituacaoSweetSpot; rotulo: string }[] = [
-  { id: 'sweet_spot', rotulo: 'No sweet spot (A1 ou A2)' },
+  { id: 'sweet_spot', rotulo: 'No sweet spot (A1 ou A2; hotspot ≥ 4)' },
   { id: 'candidata', rotulo: 'Candidata (1 a investigar)' },
   { id: 'fora_por_criterio', rotulo: 'Fora por critério' },
   { id: 'fora_por_falta_de_dados', rotulo: 'Fora por falta de dados' },
@@ -133,26 +133,42 @@ const ORDEM_CLASSE = ['A1', 'A2', 'B1', 'B2', 'C'];
  * Aviso da mudança do Clima na nota (28/11), com a comparação contra o cálculo anterior: quantas contas subiram,
  * desceram, o sweet spot antes e depois, e o filtro para ver só as que mudaram.
  */
-function MudancaClima({ linhas, ativo, onAlternar }: { linhas: LinhaPrioridade[]; ativo: boolean; onAlternar: () => void }) {
+function MudancaClima({ linhas, ativo, onAlternar, modelo2 = false }: { linhas: LinhaPrioridade[]; ativo: boolean; onAlternar: () => void; modelo2?: boolean }) {
   const com = linhas.filter(l => l.visao.classeAnterior && l.visao.classeIntegrada);
   const sobe = com.filter(l => ORDEM_CLASSE.indexOf(l.visao.classeIntegrada!) < ORDEM_CLASSE.indexOf(l.visao.classeAnterior!)).length;
   const desce = com.filter(l => ORDEM_CLASSE.indexOf(l.visao.classeIntegrada!) > ORDEM_CLASSE.indexOf(l.visao.classeAnterior!)).length;
   const sweet = (c?: string | null) => c === 'A1' || c === 'A2';
   const antes = com.filter(l => sweet(l.visao.classeAnterior)).length;
   const depois = linhas.filter(l => sweet(l.visao.classeIntegrada)).length;
+  const hot = linhas.filter(l => l.visao.hotspot).length;
   return (
-    <section aria-label="Mudança no Clima" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-border bg-card px-4 py-3 text-sm">
-      <p className="min-w-0 flex-1 text-text-2">
-        <b className="font-medium text-foreground">Clima agora ajusta a nota em até ±0,25</b>, pelo contexto do setor e pelo que as empresas da base estão fazendo; quem cresce contra a
-        maré não perde nota pelo setor.{' '}
-        <Link href="/clima#contexto-pulso" className="underline decoration-border-strong underline-offset-4">
-          Ver no Clima
-        </Link>
-      </p>
+    <section aria-label={modelo2 ? 'Mudança no modelo de prioridade' : 'Mudança no Clima'} className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-border bg-card px-4 py-3 text-sm">
+      {modelo2 ? (
+        <p className="min-w-0 flex-1 text-text-2">
+          <b className="font-medium text-foreground">Modelo 2 da prioridade.</b> ICP em camadas (B2B, tese de tecnologia customizável com processo longo, dores e porte), hotspot a
+          partir de 4 e sweet spot a partir de 3,5, Oportunidade digital como viabilidade e Clima ajustando até ±0,25.{' '}
+          <a href="#como-funciona" className="underline decoration-border-strong underline-offset-4">
+            Como funciona
+          </a>
+        </p>
+      ) : (
+        <p className="min-w-0 flex-1 text-text-2">
+          <b className="font-medium text-foreground">Clima agora ajusta a nota em até ±0,25</b>, pelo contexto do setor e pelo que as empresas da base estão fazendo; quem cresce contra a
+          maré não perde nota pelo setor.{' '}
+          <Link href="/clima#contexto-pulso" className="underline decoration-border-strong underline-offset-4">
+            Ver no Clima
+          </Link>
+        </p>
+      )}
       <p className="vr-data flex flex-wrap items-center gap-x-3 text-xs text-text-2">
         <span>
           sweet spot <b className="font-semibold text-foreground">{antes}</b> → <b className="font-semibold text-ok">{depois}</b>
         </span>
+        {modelo2 && (
+          <span>
+            hotspot <b className="font-semibold text-ok">{hot}</b>
+          </span>
+        )}
         <span>
           <b className="font-semibold text-foreground">{sobe}</b> sobem · <b className="font-semibold text-foreground">{desce}</b> descem
         </span>
@@ -173,7 +189,15 @@ function MudancaClima({ linhas, ativo, onAlternar }: { linhas: LinhaPrioridade[]
 
 function Proximidade({ l }: { l: LinhaPrioridade }) {
   const v = l.visao;
-  if (v.situacaoSweetSpot === 'sweet_spot') return <span className="text-sm font-medium text-ok">No sweet spot{v.classeIntegrada === 'A1' ? ' (topo)' : ''}</span>;
+  if (v.situacaoSweetSpot === 'sweet_spot')
+    return v.hotspot ? (
+      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-ok">
+        <span aria-hidden className="size-2 rounded-full bg-ok" />
+        Hotspot{v.classeIntegrada === 'A1' ? ' (topo)' : ''}
+      </span>
+    ) : (
+      <span className="text-sm font-medium text-ok">No sweet spot</span>
+    );
   if (v.situacaoSweetSpot === 'candidata') return <span className="text-sm">{v.motivosClassificacao[0]}</span>;
   if (v.criteriosSweetAtendidos !== null) {
     // cinco marcas em vez de três linhas de texto; o que falta fica no título (passar o mouse) e no painel da conta
@@ -232,6 +256,7 @@ export function TelaPrioridade({ base, linhas: linhasServidor }: { base: BaseCas
   const avancados = f.situacoes.length + f.coberturas.length + f.faltando.length + f.ufs.length + Object.values(f.notaMin).filter(Boolean).length;
   const mudar = (parte: Partial<FiltrosPrioridade>) => setEstado(e => ({ ...e, f: { ...e.f, ...parte } }));
   const modoClima = linhas[0]?.visao.modoClima ?? 'media';
+  const modelo = linhas[0]?.visao.modelo ?? 'anterior';
   // o Clima entra na nota de pelo menos uma conta (fora: edição em revisão ou desatualizada)
   const climaNaNota = linhas.some(l => l.visao.dimensoes.clima.entraNoCalculo);
   // comparação com o cálculo anterior do Clima: quem mudou de classe, e o filtro "só as que mudaram"
@@ -355,7 +380,7 @@ export function TelaPrioridade({ base, linhas: linhasServidor }: { base: BaseCas
               <span>
                 {ordenadas.length} de {plural(linhas.length, 'conta', 'contas')}
               </span>
-              <SeloExperimental modo={modoClima} />
+              <SeloExperimental modo={modoClima} modelo={modelo} />
               <a
                 href="#como-funciona"
                 onClick={() => setAbrirMetodo(n => n + 1)}
@@ -374,8 +399,8 @@ export function TelaPrioridade({ base, linhas: linhasServidor }: { base: BaseCas
           </label>
         </div>
 
-        <Metodologia abrirPedido={abrirMetodo} modo={modoClima} />
-        {modoClima === 'ancorado' && climaNaNota && <MudancaClima linhas={linhas} ativo={soMudaram} onAlternar={() => setSoMudaram(x => !x)} />}
+        <Metodologia abrirPedido={abrirMetodo} modo={modoClima} modelo={modelo} />
+        {(modelo === 'v2' || (modoClima === 'ancorado' && climaNaNota)) && <MudancaClima linhas={linhas} ativo={soMudaram} onAlternar={() => setSoMudaram(x => !x)} modelo2={modelo === 'v2'} />}
         {!climaNaNota && linhas.length > 0 && (
           <p role="note" className="mb-4 rounded-card border border-border bg-card px-4 py-3 text-sm text-text-2">
             <b className="font-medium text-foreground">Clima fora da nota nesta edição.</b> {linhas.find(l => l.visao.dimensoes.clima.motivoExclusao)?.visao.dimensoes.clima.motivoExclusao ?? 'Sem Clima avaliado.'} A prioridade usa ICP, Sinais e Oportunidade digital; o Clima segue visível como contexto.
