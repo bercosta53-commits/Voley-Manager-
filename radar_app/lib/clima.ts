@@ -58,6 +58,8 @@ export interface DadosClima {
   indicadoresEmDia: [number, number];
   simulado: boolean;
   historicoMedido?: boolean;
+  /** false: a edição inteira não entra na nota integrada (em revisão). Ausente ou true: entra. */
+  elegivelNotaIntegrada?: boolean | null;
   metodo?: string;
   brasil: { nota: string; delta30: number; estado: EstadoClima; fatorClima: number; contasEmMercadoTri: string; baseEmMercado: string };
   blocos: string[];
@@ -85,6 +87,8 @@ export interface DadosClima {
     porque: string;
     acao?: string;
     fontes?: FonteClima[];
+    /** false: esta vertical não entra na nota integrada (em revisão). Ausente ou true: entra. */
+    elegivelNotaIntegrada?: boolean | null;
   }[];
 }
 
@@ -183,6 +187,10 @@ export function nivelVertical(dados: Pick<DadosClima, 'z' | 'pesos'>, r: DadosCl
 }
 
 /** Vertical do Clima de uma conta, pelo código de especialização (ESP01–ESP20); sem código, a Generalista (GEN). */
+/** O Clima desta vertical pode entrar na nota integrada: nem a edição nem a vertical estão marcadas como em revisão. */
+export const climaElegivel = (dados: Pick<DadosClima, 'elegivelNotaIntegrada'>, v: { elegivelNotaIntegrada?: boolean | null }) =>
+  dados.elegivelNotaIntegrada !== false && v.elegivelNotaIntegrada !== false;
+
 export function verticalDaConta<V extends { id: string; codigos: string[] }>(verticais: V[], codigo?: string | null): V | undefined {
   return verticais.find(v => v.codigos.includes(codigo || 'GEN')) ?? verticais.find(v => v.id === 'GEN');
 }

@@ -1,6 +1,7 @@
 import { aliviarBase } from '@/lib/casca-dados';
 import { lerBase, lerClima } from '@/lib/dados';
-import { nivelVertical } from '@/lib/clima';
+import { climaElegivel, nivelVertical } from '@/lib/clima';
+import { modoClimaDoAmbiente } from '@/lib/prioridade-config';
 import { leituraPulso } from '@/lib/clima-pulso';
 import { TelaClima } from '@/components/clima/clima';
 
@@ -13,6 +14,8 @@ export default async function Pagina() {
     base as unknown as Parameters<typeof leituraPulso>[0],
     clima.verticais.map(v => ({ id: v.id, nome: v.nome, codigos: v.codigos, S: nivelVertical(clima, v).S })),
   );
+  // o selo da seção diz a verdade: entra na prioridade (modo ancorado, edição elegível) ou só como leitura
+  const naNota = modoClimaDoAmbiente(process.env.RADAR_CLIMA_NA_NOTA) === 'ancorado' && pulso.disponivel && clima.verticais.some(v => climaElegivel(clima, v));
   // S-1: o Clima usa contas, tier, VSCS e série; não usa histórico nem decomposição
-  return <TelaClima base={aliviarBase(base, { decomposicao: 'nenhuma', historico: 'nenhum' })} dados={clima} pulso={pulso} />;
+  return <TelaClima base={aliviarBase(base, { decomposicao: 'nenhuma', historico: 'nenhum' })} dados={clima} pulso={pulso} naNota={naNota} />;
 }

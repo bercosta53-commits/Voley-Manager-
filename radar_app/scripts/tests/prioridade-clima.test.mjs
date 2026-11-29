@@ -5,7 +5,8 @@ import { classificar, dimensaoClima, notaIntegrada, notaMinimaParaSweet, visaoIn
 import { ajusteClima, modoClimaDoAmbiente } from '../../lib/prioridade-config.ts';
 import { compactarDimensao, expandirLinhas } from '../../lib/prioridade-transporte.ts';
 import { pontosQueFaltam } from '../../lib/ambiente.ts';
-import { climaNaPrioridade } from '../../lib/prioridade-linhas.ts';
+import { climaNaPrioridade, climaPorCodigo } from '../../lib/prioridade-linhas.ts';
+import { climaElegivel } from '../../lib/clima.ts';
 
 const N = (icp, sinais, clima, oportunidadeDigital) => ({ icp, sinais, clima, oportunidadeDigital });
 const dim = (nota, extra = {}) => ({
@@ -90,4 +91,34 @@ test('sem pulso medido (base sem crescimento de equipe), o servidor volta ao cá
   const dados = { verticais: [{ id: 'GEN', nome: 'Generalista', codigos: ['GEN'], sens: [], setorial: 0, noticias: 0 }], z: [], pesos: { macro: 0.4, setorial: 0.45, noticias: 0.15 } };
   assert.equal(climaNaPrioridade({ contas: [], sinais: [] }, dados, undefined).modoClima, 'media');
   assert.equal(climaNaPrioridade({ contas: [], sinais: [] }, dados, 'media').modoClima, 'media');
+});
+
+test('elegivelNotaIntegrada: false na edição ou na vertical tira o Clima da nota (mostra, mas não calcula)', () => {
+  assert.equal(climaElegivel({}, {}), true);
+  assert.equal(climaElegivel({ elegivelNotaIntegrada: true }, { elegivelNotaIntegrada: null }), true);
+  assert.equal(climaElegivel({ elegivelNotaIntegrada: false }, {}), false);
+  assert.equal(climaElegivel({}, { elegivelNotaIntegrada: false }), false);
+  const dados = {
+    atualizadoEm: '2026-11-28T00:00:00-03:00', z: [0], pesos: { macro: 0.4, setorial: 0.45, noticias: 0.15 },
+    verticais: [
+      { id: 'GEN', nome: 'Generalista', codigos: ['GEN'], sens: [1], setorial: 0, noticias: 0, estado: 'Neutro', confianca: 'Média' },
+      { id: 'ESP01', nome: 'Fintech', codigos: ['ESP01'], sens: [1], setorial: 0.5, noticias: 0, estado: 'Bom', confianca: 'Média', elegivelNotaIntegrada: false },
+    ],
+  };
+  const climaDe = climaPorCodigo(dados);
+  const agora = new Date('2026-11-29T12:00:00Z');
+  const fin = dimensaoClima(climaDe('ESP01'), agora);
+  assert.equal(fin.entraNoCalculo, false);
+  assert.match(fin.motivoExclusao, /em revisão/);
+  assert.ok(fin.nota !== null); // a nota continua visível
+  assert.equal(dimensaoClima(climaDe('GEN'), agora).entraNoCalculo, true);
+});
+
+test('o clima.json do repositório está validado para a nota e não leva metadados do snapshot privado', async () => {
+  const { readFileSync } = await import('node:fs');
+  const c = JSON.parse(readFileSync(new URL('../../data/clima.json', import.meta.url)));
+  assert.notEqual(c.elegivelNotaIntegrada, false);
+  assert.ok(c.verticais.every(v => v.elegivelNotaIntegrada !== false));
+  assert.equal(c.auditoria?.snapshot, undefined);
+  assert.equal(c.auditoria?.revisaoVerticais, undefined);
 });

@@ -201,6 +201,8 @@ export interface ClimaDaConta {
   confianca?: string;
   dataReferencia: string;
   fontes?: { nome?: string; url: string }[];
+  /** false: o Clima desta vertical está em revisão e não entra na nota (elegivelNotaIntegrada no clima.json) */
+  elegivel?: boolean;
 }
 
 /** Pulso do setor para a conta (lib/clima-pulso.ts): clima composto relativo à média da base e contra a maré. */
@@ -226,6 +228,7 @@ export function dimensaoClima(clima?: ClimaDaConta | null, agora: Date = new Dat
   const nota = doPulso ?? classica;
   const idade = (agora.getTime() - Date.parse(clima.dataReferencia)) / 86_400_000;
   const velha = idade > ORIGEM.clima.validadeDias;
+  const emRevisao = clima.elegivel === false;
   const sinal = (x: number) => `${x > 0 ? '+' : ''}${x.toFixed(2).replace('.', ',')}`;
   const leitura = pulso
     ? ` · composto ${sinal(pulso.composto)}, ${pulso.relativo >= 0.05 ? 'acima' : pulso.relativo <= -0.05 ? 'abaixo' : 'na'} da média${pulso.contraMare ? ' · cresce contra a maré' : ''}`
@@ -237,8 +240,8 @@ export function dimensaoClima(clima?: ClimaDaConta | null, agora: Date = new Dat
     status: velha ? 'desatualizada' : 'avaliada',
     motivoSemNota: null,
     semAchados: false,
-    entraNoCalculo: !velha,
-    motivoExclusao: velha ? `Edição do Clima com mais de ${ORIGEM.clima.validadeDias} dias` : null,
+    entraNoCalculo: !velha && !emRevisao,
+    motivoExclusao: velha ? `Edição do Clima com mais de ${ORIGEM.clima.validadeDias} dias` : emRevisao ? 'Clima desta vertical em revisão: não entra na nota' : null,
     dataReferencia: clima.dataReferencia,
     fontes: (clima.fontes ?? []).flatMap(f => (linkSeguro(f.url) ? [{ url: f.url, titulo: f.nome ?? null }] : [])).slice(0, 3),
     origem: origemDe('clima'),

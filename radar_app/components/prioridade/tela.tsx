@@ -232,6 +232,8 @@ export function TelaPrioridade({ base, linhas: linhasServidor }: { base: BaseCas
   const avancados = f.situacoes.length + f.coberturas.length + f.faltando.length + f.ufs.length + Object.values(f.notaMin).filter(Boolean).length;
   const mudar = (parte: Partial<FiltrosPrioridade>) => setEstado(e => ({ ...e, f: { ...e.f, ...parte } }));
   const modoClima = linhas[0]?.visao.modoClima ?? 'media';
+  // o Clima entra na nota de pelo menos uma conta (fora: edição em revisão ou desatualizada)
+  const climaNaNota = linhas.some(l => l.visao.dimensoes.clima.entraNoCalculo);
   // comparação com o cálculo anterior do Clima: quem mudou de classe, e o filtro "só as que mudaram"
   const [soMudaram, setSoMudaram] = useState(false);
   const mudou = (l: LinhaPrioridade) => !!l.visao.classeAnterior && l.visao.classeAnterior !== l.visao.classeIntegrada;
@@ -373,7 +375,12 @@ export function TelaPrioridade({ base, linhas: linhasServidor }: { base: BaseCas
         </div>
 
         <Metodologia abrirPedido={abrirMetodo} modo={modoClima} />
-        {modoClima === 'ancorado' && <MudancaClima linhas={linhas} ativo={soMudaram} onAlternar={() => setSoMudaram(x => !x)} />}
+        {modoClima === 'ancorado' && climaNaNota && <MudancaClima linhas={linhas} ativo={soMudaram} onAlternar={() => setSoMudaram(x => !x)} />}
+        {!climaNaNota && linhas.length > 0 && (
+          <p role="note" className="mb-4 rounded-card border border-border bg-card px-4 py-3 text-sm text-text-2">
+            <b className="font-medium text-foreground">Clima fora da nota nesta edição.</b> {linhas.find(l => l.visao.dimensoes.clima.motivoExclusao)?.visao.dimensoes.clima.motivoExclusao ?? 'Sem Clima avaliado.'} A prioridade usa ICP, Sinais e Oportunidade digital; o Clima segue visível como contexto.
+          </p>
+        )}
         <Faixa total={linhas.length} completas={completas} contagem={contagem} ativos={f.segmentos} onAlternar={alternarSegmento} />
 
         {/* busca: um campo, dois alvos (contas e setores) */}

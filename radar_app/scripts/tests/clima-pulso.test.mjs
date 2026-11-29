@@ -34,11 +34,11 @@ test('composto: 35% contexto + 65% pulso; sem pulso, fica o contexto', () => {
   assert.equal(climaComposto(-0.5, null), -0.5);
 });
 
-test('contra a maré: setor negativo e a conta cresce 10% ou mais ou contrata; ruído e crescimento pequeno não contam', () => {
-  assert.equal(contraAMare({ ogi: 'crescimento', crescimentoPct: 12, movimento: false }, -0.3), true);
-  assert.equal(contraAMare({ ogi: 'crescimento', crescimentoPct: 4, movimento: false }, -0.3), false);
-  assert.equal(contraAMare({ ogi: 'ruido', movimento: true }, -0.3), true);
-  assert.equal(contraAMare({ ogi: 'crescimento', crescimentoPct: 30, movimento: true }, 0.1), false); // setor não é negativo
+test('contra a maré: setor negativo e equipe crescendo 10% ou mais; contratação sozinha não protege (já conta no VSCS)', () => {
+  assert.equal(contraAMare({ ogi: 'crescimento', crescimentoPct: 12 }, -0.3), true);
+  assert.equal(contraAMare({ ogi: 'crescimento', crescimentoPct: 4 }, -0.3), false);
+  assert.equal(contraAMare({ ogi: 'ruido', movimento: true }, -0.3), false); // sem dupla contagem
+  assert.equal(contraAMare({ ogi: 'crescimento', crescimentoPct: 30 }, 0.1), false); // setor não é negativo
 });
 
 test('efeito na nota (simulação): ancorado no neutro, ±0,25 no máximo, e não rebaixa quem vai contra a maré', () => {
@@ -77,6 +77,6 @@ test('leitura da base: conta sem código vai para a Generalista; movimento só e
   assert.ok(gen.relativo < 0 && l.verticais.find(v => v.id === 'ESP01').relativo > 0);
   // contra a maré só na Generalista (contexto negativo): as que crescem 25%
   assert.equal(l.totalContraMare, gen.contraMare);
-  assert.ok(l.contraMare.every(c => c.vertical === 'Generalista' && (c.cresce || c.movimento)));
+  assert.ok(l.contraMare.every(c => c.vertical === 'Generalista' && c.cresce));
   assert.equal(l.contraMare[0].tier, 'B'); // as Tier A (k0, k1) estão na Fintech
 });

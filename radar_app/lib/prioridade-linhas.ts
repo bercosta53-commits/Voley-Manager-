@@ -2,7 +2,7 @@ import { pontosDe } from './utils';
 import type { Base } from './tipos';
 import { analisarConta, NIVEIS, type DadosAquisicao } from './aquisicao-maturidade';
 import { dimensaoClima, dimensaoDigital, dimensaoIcp, dimensaoSinais, type AuditoriaDigital, type ClimaDaConta, type PulsoDaConta } from './prioridade';
-import { nivelVertical, verticalDaConta, type DadosClima } from './clima';
+import { climaElegivel, nivelVertical, verticalDaConta, type DadosClima } from './clima';
 import { leituraPulso } from './clima-pulso';
 import { modoClimaDoAmbiente } from './prioridade-config';
 import { DIMENSOES, type ModoClima } from './prioridade-config';
@@ -49,7 +49,7 @@ export function climaPorCodigo(dados: DadosClima | null | undefined): (codigo?: 
   const data = dados.atualizadoEm.slice(0, 10);
   return codigo => {
     const v = verticalDaConta(verticais, codigo);
-    return v ? { nome: v.nome, estado: v.estado, S: v.S, confianca: v.confianca, dataReferencia: data, fontes: v.fontes } : null;
+    return v ? { nome: v.nome, estado: v.estado, S: v.S, confianca: v.confianca, dataReferencia: data, fontes: v.fontes, elegivel: climaElegivel(dados, v) } : null;
   };
 }
 
