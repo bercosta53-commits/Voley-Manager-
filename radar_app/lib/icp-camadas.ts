@@ -172,3 +172,42 @@ export function pendenciasIcp(x: IcpCamadas): string[] {
   if (x.sedeAVerificar) p.push('sede a verificar');
   return p;
 }
+
+export interface ResumoCamadas {
+  total: number;
+  porNivel: Record<NivelIcp, number>;
+  /** contas A1 por dor (uma conta pode ter mais de uma) */
+  dores: { dor: string; n: number }[];
+  /** contas C por filtro, da maior para a menor */
+  filtros: { filtro: string; n: number }[];
+  /** A1/A2 com customização ou processo longo só inferidos */
+  teseInferida: number;
+  /** contas A2 acima de R$ 100 mi (atenção: o teto as segura em A2) */
+  acimaDoTeto: number;
+  /** contas com entrega de prateleira (customização contrária) */
+  prateleira: number;
+}
+
+/** Contagens da tela ICP: cada conta em um nível só, então os níveis somam o total. */
+export function resumirCamadas(camadas: Record<string, IcpCamadas>): ResumoCamadas {
+  const xs = Object.values(camadas);
+  const porNivel: Record<NivelIcp, number> = { A1: 0, A2: 0, B1: 0, B2: 0, C: 0 };
+  const dores = new Map<string, number>();
+  const filtros = new Map<string, number>();
+  for (const x of xs) {
+    porNivel[x.nivel]++;
+    if (x.nivel === 'A1') for (const d of x.dores) dores.set(d, (dores.get(d) ?? 0) + 1);
+    if (x.filtro) filtros.set(x.filtro, (filtros.get(x.filtro) ?? 0) + 1);
+  }
+  const ordenar = <K extends string>(m: Map<string, number>, k: K) => [...m].map(([v, n]) => ({ [k]: v, n }) as Record<K, string> & { n: number }).sort((a, b) => b.n - a.n);
+  const tese = xs.filter(x => x.nivel === 'A1' || x.nivel === 'A2');
+  return {
+    total: xs.length,
+    porNivel,
+    dores: ordenar(dores, 'dor'),
+    filtros: ordenar(filtros, 'filtro'),
+    teseInferida: tese.filter(x => x.customizavel === 'inferencia' || x.processoLongo === 'inferencia').length,
+    acimaDoTeto: xs.filter(x => x.nivel === 'A2' && x.tamanho.acimaDoTeto).length,
+    prateleira: xs.filter(x => x.nivel !== 'C' && x.customizavel === 'contrario').length,
+  };
+}

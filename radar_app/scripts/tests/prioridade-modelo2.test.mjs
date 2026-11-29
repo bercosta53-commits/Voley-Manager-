@@ -130,3 +130,17 @@ test('interruptor: RADAR_MODELO_PRIORIDADE=anterior volta tudo; a linha leva o m
   const [l] = expandirLinhas([{ contaId: 'x', nome: 'x', outrosNomes: [], setor: null, uf: 'SP', tier: 'B', evidencia: null, acaoOficial: null, acaoDaMatriz: false, dims, modelo: 'v2' }]);
   assert.equal(l.visao.modelo, 'v2');
 });
+
+test('resumo da tela ICP: os níveis somam a base e o C se explica pelos filtros', async () => {
+  const { resumirCamadas } = await import('../../lib/icp-camadas.ts');
+  const comDor = { comite: [{ cargo: 'Analista' }, { cargo: 'Dev' }, { cargo: 'CTO' }] };
+  const r = resumirCamadas(icpPorCamadas(base([conta('a1', comDor), conta('a2'), conta('grande', { funcionarios: 1400 }), conta('mg', { uf: 'MG' }), conta('prat', { ramoTI: { codigo: 'SW03', nome: 'SaaS' }, modeloNegocio: 'produto' })], { revisaoTese: { contas: { prat: { entrega: 'prateleira' } } } }), regras));
+  const soma = Object.values(r.porNivel).reduce((s, n) => s + n, 0);
+  assert.equal(soma, r.total);
+  assert.equal(r.total, 5);
+  assert.deepEqual(r.porNivel, { A1: 1, A2: 2, B1: 0, B2: 1, C: 1 });
+  assert.deepEqual(r.filtros, [{ filtro: 'Sede fora de SP, PR, SC e RS', n: 1 }]);
+  assert.deepEqual(r.dores, [{ dor: 'Área comercial sem liderança de receita', n: 1 }]);
+  assert.equal(r.acimaDoTeto, 1);
+  assert.equal(r.prateleira, 1);
+});

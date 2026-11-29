@@ -7,6 +7,7 @@ import { Casca } from '@/components/casca/casca';
 import { Definicao, Simulador, COR_TIER_ICP } from './simulador';
 import { Alternar, Gatilhos, type EscopoGat } from './gatilhos';
 import { cn } from '@/lib/utils';
+import type { ResumoCamadas } from '@/lib/icp-camadas';
 
 const PAPEIS_COMITE: [string, string][] = [
   ['assina_cheque', 'Assina o cheque'],
@@ -22,7 +23,7 @@ const COLUNAS_VERTICAL = ['Generalista', 'Fintech', 'Retailtech', 'Regtech', 'Lo
  * Aba ICP: quem a Velora quer ganhar, o que a base diz sobre isso e o que acontece com o Tier A quando uma
  * regra muda. O modo oficial mostra os tiers persistidos e não recalcula a classificação.
  */
-export function TelaIcp({ base, regras }: { base: Base; regras: RegrasIcp }) {
+export function TelaIcp({ base, regras, camadas }: { base: Base; regras: RegrasIcp; camadas: ResumoCamadas }) {
   const contas = useMemo(() => prepararContas(base, regras), [base, regras]);
   const [al, setAl] = useState<Alavancas>(() => ALAVANCAS_ATUAIS(regras));
   const [escopoComite, setEscopoComite] = useState<'all' | 'A'>('all');
@@ -46,14 +47,14 @@ export function TelaIcp({ base, regras }: { base: Base; regras: RegrasIcp }) {
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight">ICP</h1>
           <p className="mt-1 max-w-[820px] text-sm text-text-2">
-            Quem a Velora quer ganhar, o que a base diz sobre isso e o que acontece com o Tier A quando uma regra muda. O ICP oficial é lido do Supabase; alterações nas alavancas apenas simulam cenários.
+            Quem a Velora quer ganhar, o que a base diz sobre isso e o que acontece com o Tier A quando uma regra muda. Os níveis A1 a C são o ICP em camadas que entra na prioridade do Radar. O simulador abaixo trabalha sobre o Tier oficial gravado no Supabase e só simula cenários.
           </p>
           <p className="mt-1 text-xs text-text-3">
-            Base lida em {base.geradoEm.split('-').reverse().join('/')} · {sim.linhas.length} contas · {sim.oficial ? 'ICP oficial · Supabase' : 'Cenário simulado · sem gravação'}
+            Base lida em {(base.atualizadoEm || base.geradoEm).slice(0, 10).split('-').reverse().join('/')} · {sim.linhas.length} contas · {sim.oficial ? 'ICP oficial · Supabase' : 'Cenário simulado · sem gravação'}
           </p>
         </div>
 
-        <Definicao sim={sim} regras={regras} al={al} />
+        <Definicao camadas={camadas} regiao={regras.regiao} />
         <Simulador sim={sim} al={al} regras={regras} porUf={porUf} semUf={sim.linhas.filter(l => !l.uf).length} onMudar={m => setAl(a => ({ ...a, ...m, oficial: false }))} onRestaurar={() => setAl(ALAVANCAS_ATUAIS(regras))} />
         <Gatilhos linhas={sim.linhas} escopo={escopoGat} onEscopo={setEscopoGat} sel={gatSel} onSel={setGatSel} />
 

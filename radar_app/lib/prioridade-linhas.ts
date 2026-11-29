@@ -6,7 +6,7 @@ import { climaElegivel, nivelVertical, verticalDaConta, type DadosClima } from '
 import { leituraPulso } from './clima-pulso';
 import { modoClimaDoAmbiente } from './prioridade-config';
 import { DIMENSOES, modeloDoAmbiente, type ModoClima, type ModeloPrioridade } from './prioridade-config';
-import { icpPorCamadas, type IcpCamadas } from './icp-camadas';
+import { icpPorCamadas, resumirCamadas, type IcpCamadas, type ResumoCamadas } from './icp-camadas';
 import type { RegrasIcp } from './icp';
 import { compactarDimensao, expandirLinhas, type LinhaTransporte } from './prioridade-transporte';
 
@@ -139,4 +139,10 @@ export function prioridadePorConta(base: Base, dadosAquisicao: DadosAquisicao, d
   const out: Record<string, 'hotspot' | 'sweet_spot'> = {};
   for (const l of linhas) if (l.visao.situacaoSweetSpot === 'sweet_spot') out[l.contaId] = l.visao.hotspot ? 'hotspot' : 'sweet_spot';
   return out;
+}
+
+/** ICP em camadas da base inteira (o mesmo da prioridade do Radar, com o nível do Atlas para a dor de aquisição). */
+export function resumoIcpCamadas(base: Base, dadosAquisicao: DadosAquisicao, regrasIcp: RegrasIcp): ResumoCamadas {
+  const auditorias = auditoriasPorDominio(fonteAquisicao(base, dadosAquisicao));
+  return resumirCamadas(icpPorCamadas(base, regrasIcp, c => (auditorias.get(`id:${c.id}`) ?? auditorias.get(dominio(c.dominio)))?.nivel ?? null));
 }
