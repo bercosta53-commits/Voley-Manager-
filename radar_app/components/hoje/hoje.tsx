@@ -26,6 +26,7 @@ import { hrefConta } from '@/lib/contas';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEstados } from './estado';
+import { SEM_FILTRO, paraUrl } from '@/lib/filtros';
 import { MenuFiltro } from '@/components/contas/menu-filtro';
 import { playbooksPorConta } from '@/lib/playbooks';
 import { BlocoPlaybook } from './playbook';
@@ -198,9 +199,8 @@ export function Hoje({ base: baseOriginal, estadoTela: estadoFixo, prioridade = 
       .map(p => ({ p, n: semP.filter(s => atendePrioridade(contasFiltro.get(s.contaId)?.prioridade, [p])).length }))
       .filter(x => x.n > 0);
   }, [caixaValida, filtros, contasFiltro, dataCarga]);
-  // ao ligar um filtro pelos contadores do topo, a tela desce até a lista filtrada
+  // filtros de prioridade ou estágio vindos da URL: aviso acima da lista
   const refLista = useRef<HTMLDivElement>(null);
-  const irParaLista = () => requestAnimationFrame(() => refLista.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   const filtrosDoTopo = [
     ...(filtros.prioridade ?? []).map(p => ({ rotulo: ROTULO_PRIORIDADE[p], tirar: () => mudarFiltro({ prioridade: (filtros.prioridade ?? []).filter(x => x !== p) }) })),
     ...filtros.estagios.map(st => ({ rotulo: st, tirar: () => mudarFiltro({ estagios: filtros.estagios.filter(x => x !== st) }) })),
@@ -504,62 +504,47 @@ export function Hoje({ base: baseOriginal, estadoTela: estadoFixo, prioridade = 
             </p>
           </div>
           {!semDados && !carregando && (porStatus.length > 0 || porPrioridade.length > 0) && (
+            // cada contador leva à tela de Contas, já filtrada no mesmo parâmetro (as empresas, não só os sinais)
             <div className="flex flex-wrap items-center gap-1.5">
               {/* prioridade integrada (a mesma do Radar): hotspot é parte do sweet spot; não soma o total da caixa */}
               <ul aria-label="Sinais de contas por prioridade integrada" className="flex flex-wrap items-center gap-1.5">
-                {porPrioridade.map(({ p, n: q }) => {
-                  const ativo = (filtros.prioridade ?? []).includes(p);
-                  return (
-                    <li key={p}>
-                      <button
-                        type="button"
-                        aria-pressed={ativo}
-                        title={`${ativo ? 'Tirar o filtro' : 'Mostrar só os sinais de contas'} ${p === 'hotspot' ? 'no hotspot (abordar agora)' : 'no sweet spot da prioridade integrada'}`}
-                        onClick={() => {
-                          mudarFiltro({ prioridade: ativo ? (filtros.prioridade ?? []).filter(x => x !== p) : [...(filtros.prioridade ?? []), p] });
-                          if (!ativo) irParaLista();
-                        }}
-                        className={cn(
-                          'flex cursor-pointer items-center gap-1.5 rounded-chip px-2 py-1 text-xs transition-shadow hover:ring-2 hover:ring-border-strong max-md:py-2',
-                          p === 'hotspot' ? 'bg-ok text-white' : 'bg-ok-bg text-ok',
-                          ativo && 'ring-2 ring-foreground hover:ring-foreground',
-                        )}
-                      >
-                        <span className="vr-data font-semibold">{q}</span>
-                        {ROTULO_PRIORIDADE[p]}
-                      </button>
-                    </li>
-                  );
-                })}
+                {porPrioridade.map(({ p, n: q }) => (
+                  <li key={p}>
+                    <Link
+                      href={paraUrl({ ...SEM_FILTRO, prioridade: [p] })}
+                      title={`Ver em Contas as empresas ${p === 'hotspot' ? 'no hotspot (abordar agora)' : 'no sweet spot da prioridade integrada'}`}
+                      className={cn(
+                        'flex items-center gap-1.5 rounded-chip px-2 py-1 text-xs transition-shadow hover:ring-2 hover:ring-border-strong max-md:py-2',
+                        p === 'hotspot' ? 'bg-ok text-white' : 'bg-ok-bg text-ok',
+                      )}
+                    >
+                      <span className="vr-data font-semibold">{q}</span>
+                      {ROTULO_PRIORIDADE[p]}
+                    </Link>
+                  </li>
+                ))}
               </ul>
               {porPrioridade.length > 0 && porStatus.length > 0 && <span aria-hidden className="mx-1 h-5 w-px bg-border" />}
               <ul aria-label={`Sinais na caixa por estágio do score: ${semEstagio.length} no total`} className="flex flex-wrap items-center gap-1.5">
-                {porStatus.map(({ estagio: st, n: q }) => {
-                  const ativo = st !== 'Sem estágio' && filtros.estagios.includes(st);
-                  return (
-                    <li key={st}>
-                      <button
-                        type="button"
-                        aria-pressed={ativo}
-                        disabled={st === 'Sem estágio'}
-                        title={st === 'Sem estágio' ? undefined : `${ativo ? 'Tirar o filtro' : 'Mostrar só os sinais de contas em'} ${st}`}
-                        onClick={() => {
-                          if (st === 'Sem estágio') return;
-                          mudarFiltro({ estagios: ativo ? filtros.estagios.filter(x => x !== st) : [...filtros.estagios, st] });
-                          if (!ativo) irParaLista();
-                        }}
-                        className={cn(
-                          'flex items-center gap-1.5 rounded-chip px-2 py-1 text-xs transition-shadow max-md:py-2',
-                          st === 'Sem estágio' ? 'bg-secondary text-text-2' : cn(COR_STATUS_VSCS[st], 'cursor-pointer hover:ring-2 hover:ring-border-strong'),
-                          ativo && 'ring-2 ring-foreground hover:ring-foreground',
-                        )}
+                {porStatus.map(({ estagio: st, n: q }) => (
+                  <li key={st}>
+                    {st === 'Sem estágio' ? (
+                      <span className="flex items-center gap-1.5 rounded-chip bg-secondary px-2 py-1 text-xs text-text-2">
+                        <span className="vr-data font-semibold">{q}</span>
+                        {st}
+                      </span>
+                    ) : (
+                      <Link
+                        href={paraUrl({ ...SEM_FILTRO, estagios: [st] })}
+                        title={`Ver em Contas as empresas em ${st}`}
+                        className={cn('flex items-center gap-1.5 rounded-chip px-2 py-1 text-xs transition-shadow hover:ring-2 hover:ring-border-strong max-md:py-2', COR_STATUS_VSCS[st])}
                       >
                         <span className="vr-data font-semibold">{q}</span>
                         {st}
-                      </button>
-                    </li>
-                  );
-                })}
+                      </Link>
+                    )}
+                  </li>
+                ))}
               </ul>
             </div>
           )}

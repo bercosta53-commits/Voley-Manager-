@@ -66,3 +66,16 @@ test('sigla de estado só vale depois de em/no/na ou no fim (não pega "se" no m
   assert.deepEqual(interpretar('bancos que se movimentaram').filtros.ufs, []);
   assert.equal(interpretar('bancos que se movimentaram').filtros.comSinal, true);
 });
+
+test('Contas: filtros de estágio do score e de prioridade integrada (o sweet spot inclui o hotspot)', async () => {
+  const { aplicar, SEM_FILTRO, temFiltro, paraUrl, daUrl } = await import('../../lib/filtros.ts');
+  const c = (id, vscsStatus, prioridade) => ({ id, nome: id, razaoSocial: '', cnpj: '', dominio: '', cidade: '', segmento: '', braco: '', tier: 'A', statusComercial: '', tendencia: 0, uf: 'SP', subsegmentoTI: '', score: 50, comite: [], vscsStatus, prioridade });
+  const contas = [c('h', 'Atenção', 'hotspot'), c('s', 'Oportunidade emergente', 'sweet_spot'), c('x', 'Atenção', null)];
+  const ids = f => aplicar(contas, { ...SEM_FILTRO, ...f }, new Map()).map(x => x.id);
+  assert.deepEqual(ids({ estagios: ['Atenção'] }), ['h', 'x']);
+  assert.deepEqual(ids({ prioridade: ['sweet_spot'] }), ['h', 's']);
+  assert.deepEqual(ids({ prioridade: ['hotspot'] }), ['h']);
+  assert.equal(temFiltro({ ...SEM_FILTRO, estagios: [], prioridade: [] }), false);
+  assert.equal(temFiltro({ ...SEM_FILTRO, prioridade: ['hotspot'] }), true);
+  assert.deepEqual(daUrl(paraUrl({ ...SEM_FILTRO, estagios: ['Atenção'] }).split('?')[1]).estagios, ['Atenção']);
+});

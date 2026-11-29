@@ -51,7 +51,7 @@ const CHAVE_SALVOS = 'vr:contas:filtros:v1';
 
 const POR_PAGINA = 50;
 
-export function TelaContas({ base: baseOriginal }: { base: Base }) {
+export function TelaContas({ base: baseOriginal, prioridade = {} }: { base: Base; prioridade?: Record<string, 'hotspot' | 'sweet_spot'> }) {
   const router = useRouter();
   const [estadoTela, setEstadoTela] = useState<EstadoTela>('normal');
   const [filtros, setFiltros] = useState<Filtros>(SEM_FILTRO);
@@ -97,7 +97,8 @@ export function TelaContas({ base: baseOriginal }: { base: Base }) {
     } catch {}
   }
 
-  const contas = estadoTela === 'vazio' ? [] : base.contas;
+  // a prioridade integrada vem do servidor (a mesma do Radar) e entra em cada conta para o filtro
+  const contas = useMemo(() => (estadoTela === 'vazio' ? [] : base.contas.map(c => ({ ...c, prioridade: prioridade[c.id] ?? null }))), [estadoTela, base.contas, prioridade]);
   const sinaisPorConta = useMemo(() => {
     const m = new Map<string, Sinal[]>();
     // Só os sinais ainda na caixa (sem ação, ou adiados que já venceram).
@@ -137,7 +138,7 @@ export function TelaContas({ base: baseOriginal }: { base: Base }) {
   const todosSalvos = [...FIXOS.filter(s => (s.id !== 'qualificadas' || comQualificacao) && (s.id !== 'sub-trabalhadas' || compartilhado)), ...salvos];
   const ativo = todosSalvos.find(s => mesmosFiltros(s.filtros, filtros));
   const mudar = (parte: Partial<Filtros>) => setFiltros(f => ({ ...f, ...parte }));
-  const contar = (pred: (c: Conta) => boolean) => contas.filter(pred).length;
+  const contar = (pred: (c: (typeof contas)[number]) => boolean) => contas.filter(pred).length;
 
   function ordenar(col: Coluna) {
     setOrdem(o => (o.col === col ? { col, desc: !o.desc } : { col, desc: col !== 'nome' }));
@@ -226,6 +227,23 @@ export function TelaContas({ base: baseOriginal }: { base: Base }) {
                 opcoes={STATUS.map(s => ({ id: s.id, rotulo: s.rotulo, qtd: contar(c => status(c) === s.id) }))}
                 valor={filtros.status}
                 onMudar={v => mudar({ status: v })}
+              />
+              <MenuFiltro
+                rotulo="Prioridade integrada"
+                opcoes={[
+                  { id: 'hotspot' as const, rotulo: 'Hotspot (abordar agora)', qtd: contar(c => c.prioridade === 'hotspot') },
+                  { id: 'sweet_spot' as const, rotulo: 'Sweet spot (inclui o hotspot)', qtd: contar(c => !!c.prioridade) },
+                ].filter(o => o.qtd)}
+                valor={filtros.prioridade ?? []}
+                onMudar={v => mudar({ prioridade: v })}
+              />
+              <MenuFiltro
+                rotulo="Estágio do score"
+                opcoes={['Prioridade máxima', 'Alta prioridade', 'Oportunidade emergente', 'Atenção', 'Monitoramento']
+                  .map(st => ({ id: st, rotulo: st, qtd: contar(c => c.vscsStatus === st) }))
+                  .filter(o => o.qtd)}
+                valor={filtros.estagios ?? []}
+                onMudar={v => mudar({ estagios: v })}
               />
               <MenuFiltro
                 rotulo="Tendência"
