@@ -5,7 +5,9 @@ import { dimensaoClima, dimensaoDigital, dimensaoIcp, dimensaoSinais, type Audit
 import { climaElegivel, nivelVertical, verticalDaConta, type DadosClima } from './clima';
 import { leituraPulso } from './clima-pulso';
 import { modoClimaDoAmbiente } from './prioridade-config';
-import { DIMENSOES, type ModoClima } from './prioridade-config';
+import { DIMENSOES, modeloDoAmbiente, type ModoClima, type ModeloPrioridade } from './prioridade-config';
+import { icpPorCamadas, type IcpCamadas } from './icp-camadas';
+import type { RegrasIcp } from './icp';
 import { compactarDimensao, type LinhaTransporte } from './prioridade-transporte';
 
 /**
@@ -59,7 +61,12 @@ export function linhasPrioridade(
   agora: Date,
   climaDe: (codigo?: string | null) => ClimaDaConta | null = () => null,
   /** Clima na nota: com o pulso das contas (lib/clima-pulso.ts) e o modo; sem pulso, o cálculo anterior */
-  { pulsoDe, modoClima = 'media' }: { pulsoDe?: (contaId: string) => PulsoDaConta | null; modoClima?: ModoClima } = {},
+  {
+    pulsoDe,
+    modoClima = 'media',
+    modelo = 'anterior',
+    icpDe,
+  }: { pulsoDe?: (contaId: string) => PulsoDaConta | null; modoClima?: ModoClima; modelo?: ModeloPrioridade; icpDe?: (contaId: string) => IcpCamadas | null } = {},
 ): LinhaTransporte[] {
   const fatos = new Map<string, Base['sinais']>();
   for (const s of base.sinais) if (s.tipo !== 'noticia_setorial' && !s.exemplo) fatos.set(s.contaId, [...(fatos.get(s.contaId) ?? []), s]);
@@ -67,10 +74,10 @@ export function linhasPrioridade(
     const daConta = (fatos.get(c.id) ?? []).sort((a, b) => pontosDe(b.pontos) - pontosDe(a.pontos));
     const forte = daConta[0];
     const dims = {
-      icp: dimensaoIcp(c),
+      icp: dimensaoIcp(c, modelo === 'v2' ? icpDe?.(c.id) : null),
       sinais: dimensaoSinais(c, daConta.map(s => ({ data: s.data, url: s.url, fonte: s.fonte }))),
       clima: dimensaoClima(climaDe(c.especializacao?.codigo), agora, pulsoDe?.(c.id)),
-      oportunidadeDigital: dimensaoDigital(auditorias.get(`id:${c.id}`) ?? auditorias.get(dominio(c.dominio)), agora),
+      oportunidadeDigital: dimensaoDigital(auditorias.get(`id:${c.id}`) ?? auditorias.get(dominio(c.dominio)), agora, modelo),
     };
     return {
       contaId: c.id,
@@ -84,6 +91,7 @@ export function linhasPrioridade(
       acaoDaMatriz: !!c.acaoDaMatriz,
       dims: Object.fromEntries(DIMENSOES.map(d => [d, compactarDimensao(d, dims[d])])) as LinhaTransporte['dims'],
       ...(modoClima !== 'media' && { modoClima }),
+      ...(modelo !== 'anterior' && { modelo }),
     };
   });
 }
@@ -102,4 +110,21 @@ export function climaNaPrioridade(base: Base, dados: DadosClima | null | undefin
   );
   if (!leitura.disponivel) return { modoClima: 'media' as const };
   return { modoClima: modo, pulsoDe: (id: string) => leitura.porConta[id] ?? null };
+}
+
+/**
+ * Tudo o que o servidor decide sobre a prioridade, num lugar só: o modelo (RADAR_MODELO_PRIORIDADE; padrão v2),
+ * o ICP em camadas (modelo 2) e o Clima na nota (RADAR_CLIMA_NA_NOTA). No modelo anterior, o Clima volta ao peso 0,5.
+ */
+export function opcoesPrioridade(
+  base: Base,
+  dadosClima: DadosClima | null | undefined,
+  regrasIcp: RegrasIcp,
+  auditorias: Map<string, AuditoriaDigital>,
+  { modelo: varModelo = process.env.RADAR_MODELO_PRIORIDADE, clima: varClima = process.env.RADAR_CLIMA_NA_NOTA }: { modelo?: string; clima?: string } = {},
+) {
+  const modelo = modeloDoAmbiente(varModelo);
+  if (modelo === 'anterior') return { modelo, ...climaNaPrioridade(base, dadosClima, 'media') };
+  const camadas = icpPorCamadas(base, regrasIcp, c => (auditorias.get(`id:${c.id}`) ?? auditorias.get(dominio(c.dominio)))?.nivel ?? null);
+  return { modelo, icpDe: (id: string) => camadas[id] ?? null, ...climaNaPrioridade(base, dadosClima, varClima) };
 }

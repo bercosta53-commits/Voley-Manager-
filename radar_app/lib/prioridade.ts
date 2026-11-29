@@ -1,8 +1,12 @@
 import type { Conta } from './tipos';
 import {
   CLASSES, DIMENSOES, ENTRADA_SWEET_SPOT, EVIDENCIA_NECESSARIA, ORIGEM, PESOS, REGRAS, ROTULO_CURTO, ROTULO_DIMENSAO, SINAIS_PENDENTES_ENTRAM,
-  SWEET_SPOT, TOLERANCIA, VERSAO_MODELO, ajusteClima, type Classe, type Dimensao, type ModoClima,
+  SWEET_SPOT, TOLERANCIA, VERSAO_MODELO, ajusteClima, HOTSPOT, REGRAS_ANTERIOR, regrasDo, type Classe, type Dimensao, type ModoClima, type ModeloPrioridade,
 } from './prioridade-config';
+import { resumoIcp, pendenciasIcp, type IcpCamadas } from './icp-camadas';
+
+type Regras = typeof REGRAS;
+// funções puras: sem modelo explícito, valem as regras anteriores (contrato estável); o app passa o modelo 2 pelo servidor
 
 /**
  * Prioridade integrada (experimental): motor de classes e adaptador de apresentação, funções puras.
@@ -46,19 +50,21 @@ function criterios(n: Partial<Notas>, media: number, regra: { nota: number; mini
     ...DIMENSOES.filter(d => n[d] !== undefined).map(d => ({ rotulo: ROTULO_DIMENSAO[d], dimensao: d, atendido: atinge(n[d]!, regra.minimos[d]), valor: n[d]!, minimo: regra.minimos[d] })),
   ];
 }
-export const criteriosA1 = (n: Partial<Notas>, media = notaIntegrada(n)) => criterios(n, media, REGRAS.A1);
-export const criteriosA2 = (n: Partial<Notas>, media = notaIntegrada(n)) => criterios(n, media, REGRAS.A2);
+export const criteriosA1 = (n: Partial<Notas>, media = notaIntegrada(n), R: Regras = REGRAS_ANTERIOR) => criterios(n, media, R.A1);
+export const criteriosA2 = (n: Partial<Notas>, media = notaIntegrada(n), R: Regras = REGRAS_ANTERIOR) => criterios(n, media, R.A2);
 /** Critérios de entrada no sweet spot (as regras da classe mais baixa dele, A2). */
-export const criteriosSweet = (n: Partial<Notas>, media = notaIntegrada(n)) => criterios(n, media, REGRAS[ENTRADA_SWEET_SPOT]);
+export const criteriosSweet = (n: Partial<Notas>, media = notaIntegrada(n), R: Regras = REGRAS_ANTERIOR) => criterios(n, media, R[ENTRADA_SWEET_SPOT]);
+/** Hotspot (abordar agora): no sweet spot e com nota ≥ 4 e Sinais ≥ 3 (modelo 2). */
+export const criteriosHotspot = (n: Partial<Notas>, media = notaIntegrada(n)) => criterios(n, media, HOTSPOT);
 export const noSweetSpot = (c: Classe) => SWEET_SPOT.includes(c);
 
 /** Classe na ordem da configuração: C (trava), A1, A2, B1, B2. */
-export function classificar(n: Partial<Notas>, modo: ModoClima = 'media'): Classe {
+export function classificar(n: Partial<Notas>, modo: ModoClima = 'media', R: Regras = REGRAS_ANTERIOR): Classe {
   const media = notaIntegrada(n, modo);
-  if ((n.icp !== undefined && !atinge(n.icp, REGRAS.C.icpAbaixoDe)) || !atinge(media, REGRAS.C.notaAbaixoDe)) return 'C';
-  if (criteriosA1(n, media).every(c => c.atendido)) return 'A1';
-  if (criteriosA2(n, media).every(c => c.atendido)) return 'A2';
-  if (atinge(media, REGRAS.B1.nota)) return 'B1';
+  if ((n.icp !== undefined && !atinge(n.icp, R.C.icpAbaixoDe)) || !atinge(media, R.C.notaAbaixoDe)) return 'C';
+  if (criteriosA1(n, media, R).every(c => c.atendido)) return 'A1';
+  if (criteriosA2(n, media, R).every(c => c.atendido)) return 'A2';
+  if (atinge(media, R.B1.nota)) return 'B1';
   return 'B2';
 }
 
@@ -87,9 +93,9 @@ function notaMinimaPara(regra: { nota: number; minimos: Record<Dimensao, number>
   const minimo = Math.max(pelaMedia, regra.minimos[faltante]);
   return minimo > 5 + TOLERANCIA ? null : minimo;
 }
-export const notaMinimaParaA1 = (conhecidas: Partial<Notas>, faltante: Dimensao, modo: ModoClima = 'media') => notaMinimaPara(REGRAS.A1, conhecidas, faltante, modo);
+export const notaMinimaParaA1 = (conhecidas: Partial<Notas>, faltante: Dimensao, modo: ModoClima = 'media', R: Regras = REGRAS_ANTERIOR) => notaMinimaPara(R.A1, conhecidas, faltante, modo);
 /** Para entrar no sweet spot (regras de A2). */
-export const notaMinimaParaSweet = (conhecidas: Partial<Notas>, faltante: Dimensao, modo: ModoClima = 'media') => notaMinimaPara(REGRAS[ENTRADA_SWEET_SPOT], conhecidas, faltante, modo);
+export const notaMinimaParaSweet = (conhecidas: Partial<Notas>, faltante: Dimensao, modo: ModoClima = 'media', R: Regras = REGRAS_ANTERIOR) => notaMinimaPara(R[ENTRADA_SWEET_SPOT], conhecidas, faltante, modo);
 
 // ---------------------------------------------------------------- adaptador
 
@@ -124,8 +130,13 @@ export interface VisaoIntegradaConta {
   versaoModelo: typeof VERSAO_MODELO;
   /** como o Clima entrou na nota */
   modoClima: ModoClima;
-  /** no modo ancorado: a classe que a conta teria no cálculo anterior (Clima com peso 0,5), para comparar */
+  /** modelo de prioridade usado (v2 = 29/11; anterior = 27/11) */
+  modelo: ModeloPrioridade;
+  /** a classe que a conta teria no modelo anterior (Tier A/B/C, Digital pela régua de espaço, Clima com peso 0,5,
+   *  sweet spot ≥ 4), para comparar; só no modelo 2 ou no Clima ancorado */
   classeAnterior?: Classe | null;
+  /** no sweet spot e pronta para abordar agora (nota ≥ 4 e Sinais ≥ 3) */
+  hotspot: boolean;
   motivosClassificacao: string[];
   /** critérios de entrada no sweet spot (regras de A2) */
   criteriosSweet: CriterioClasse[] | null;
@@ -163,10 +174,17 @@ const origemDe = (d: Dimensao): DimensaoIntegrada['origem'] => {
   return { campoOrigem: o.campoOrigem, escalaOriginal: o.escalaOriginal, transformacao: o.transformacao, mapeamento: o.mapeamento };
 };
 
-export function dimensaoIcp(c: Pick<Conta, 'icp' | 'tier'>): DimensaoIntegrada {
+export function dimensaoIcp(c: Pick<Conta, 'icp' | 'tier'>, camadas?: IcpCamadas | null): DimensaoIntegrada {
   const tier = (c.icp?.tier ?? c.tier ?? '').toUpperCase();
+  const notaTier = tier ? ORIGEM.icp.nota[tier] : undefined;
+  // modelo 2: ICP em camadas (A1–C), com a nota do Tier oficial guardada para a comparação e o interruptor
+  if (camadas)
+    return {
+      nota: camadas.nota, ...(notaTier !== undefined && { notaClassica: notaTier }), resumo: resumoIcp(camadas, tier || null), status: 'avaliada', motivoSemNota: null,
+      semAchados: false, entraNoCalculo: true, motivoExclusao: null, dataReferencia: null, fontes: [], origem: origemDe('icp'), pendenciasQualidade: pendenciasIcp(camadas),
+    };
   if (!tier) return vazio(origemDe('icp'), 'nao_coletado', 'Tier ICP ainda não classificado.');
-  const nota = ORIGEM.icp.nota[tier];
+  const nota = notaTier;
   if (nota === undefined) return vazio(origemDe('icp'), 'fora_do_intervalo', 'Tier ICP fora de A/B/C.', [`tier "${tier}" fora de A/B/C`]);
   return {
     nota, resumo: `Tier ${tier}${c.icp?.motivos?.length ? `: ${c.icp.motivos.slice(0, 3).join(' · ')}` : ''}`, status: 'avaliada', motivoSemNota: null,
@@ -249,19 +267,21 @@ export function dimensaoClima(clima?: ClimaDaConta | null, agora: Date = new Dat
   };
 }
 
-export function dimensaoDigital(auditoria: AuditoriaDigital | undefined, agora: Date): DimensaoIntegrada {
+export function dimensaoDigital(auditoria: AuditoriaDigital | undefined, agora: Date, modelo: ModeloPrioridade = 'anterior'): DimensaoIntegrada {
   if (!auditoria) return vazio(origemDe('oportunidadeDigital'), 'nao_coletado', 'Domínio ainda sem auditoria web.');
   // nível 0: sem classificação. Confiança insuficiente (sem página válida auditada) entra com o nível provisório
   // do Atlas e fica marcada como pendência de qualidade (decisão de 27/11: toda a base reclassificada conta)
   if (auditoria.nivel === 0)
     return { ...vazio(origemDe('oportunidadeDigital'), 'nao_coletado', 'Auditoria web inconclusiva (páginas ou evidências insuficientes).'), dataReferencia: auditoria.dataReferencia };
-  const nota = ORIGEM.oportunidadeDigital.nota[auditoria.nivel];
+  // modelo 2: viabilidade (L1 = 3; L2–L4 = 4); a régua anterior (espaço) vai junto para comparar
+  const notaAnterior = ORIGEM.oportunidadeDigital.nota[auditoria.nivel];
+  const nota = modelo === 'v2' ? ORIGEM.oportunidadeDigital.notaViabilidade[auditoria.nivel] : notaAnterior;
   if (nota === undefined)
     return vazio(origemDe('oportunidadeDigital'), 'fora_do_intervalo', 'Nível de maturidade fora de L1–L4.', [`nível ${auditoria.nivel} fora de L1–L4`]);
   const idadeDias = auditoria.dataReferencia ? (agora.getTime() - Date.parse(auditoria.dataReferencia)) / 86_400_000 : null;
   const velha = idadeDias !== null && idadeDias > ORIGEM.oportunidadeDigital.validadeDias;
   return {
-    nota, resumo: auditoria.confianca === 'insuficiente' ? `${auditoria.resumo} (provisório)` : auditoria.resumo, status: velha ? 'desatualizada' : 'avaliada', motivoSemNota: null, semAchados: false,
+    nota, ...(modelo === 'v2' && notaAnterior !== undefined && { notaClassica: notaAnterior }), resumo: auditoria.confianca === 'insuficiente' ? `${auditoria.resumo} (provisório)` : auditoria.resumo, status: velha ? 'desatualizada' : 'avaliada', motivoSemNota: null, semAchados: false,
     entraNoCalculo: !velha, motivoExclusao: velha ? `Auditoria com mais de ${ORIGEM.oportunidadeDigital.validadeDias} dias` : null,
     dataReferencia: auditoria.dataReferencia, fontes: linkSeguro(auditoria.fonte) ? [{ url: auditoria.fonte!, titulo: 'Evidência da auditoria' }] : [],
     origem: origemDe('oportunidadeDigital'), pendenciasQualidade: auditoria.confianca === 'parcial' ? ['auditoria com cobertura parcial'] : auditoria.confianca === 'insuficiente' ? ['nível provisório: sem página válida auditada'] : [],
@@ -276,44 +296,51 @@ export const formatarIntegrada = (v: number) => v.toFixed(2).replace('.', ',');
 export function visaoIntegrada(
   contaId: string,
   dimensoes: Record<Dimensao, DimensaoIntegrada>,
-  { ocultas = [], modoClima = 'media' }: { ocultas?: Dimensao[]; modoClima?: ModoClima } = {},
+  { ocultas = [], modoClima = 'media', modelo = 'anterior' }: { ocultas?: Dimensao[]; modoClima?: ModoClima; modelo?: ModeloPrioridade } = {},
 ): VisaoIntegradaConta {
   const modo = modoClima;
+  const R = regrasDo(modelo);
   // dimensão oculta no modo apresentação conta como faltante, para a classe não revelar o valor escondido
   const dims = { ...dimensoes };
   // cálculo anterior: o Clima volta a ser o do contexto (3 + 2·S)
   if (modo === 'media' && dims.clima.notaClassica !== undefined && dims.clima.notaClassica !== null) dims.clima = { ...dims.clima, nota: dims.clima.notaClassica };
+  // modelo anterior: ICP pelo Tier A/B/C e Digital pela régua de espaço
+  if (modelo === 'anterior')
+    for (const d of ['icp', 'oportunidadeDigital'] as const)
+      if (dims[d].notaClassica !== undefined && dims[d].notaClassica !== null) dims[d] = { ...dims[d], nota: dims[d].notaClassica! };
   for (const d of ocultas)
     dims[d] = { ...dims[d], nota: null, entraNoCalculo: false, motivoSemNota: 'oculto_modo_apresentacao', resumo: 'Indisponível nesta visão', fontes: [], status: 'sem_avaliacao' };
   const validas = DIMENSOES.filter(d => dims[d].nota !== null && dims[d].entraNoCalculo);
   const faltantes = DIMENSOES.filter(d => !validas.includes(d));
-  const base = { contaId, dimensoes: dims, cobertura: validas.length, versaoModelo: VERSAO_MODELO, modoClima: modo, dimensoesFaltantes: faltantes };
+  const base = { contaId, dimensoes: dims, cobertura: validas.length, versaoModelo: VERSAO_MODELO, modoClima: modo, modelo, hotspot: false, dimensoesFaltantes: faltantes };
 
   // quatro avaliadas, ou três (decisão de 27/11: faltar uma não desclassifica; média e mínimos das três)
   if (faltantes.length <= 1) {
     const n = Object.fromEntries(validas.map(d => [d, dims[d].nota!])) as Partial<Notas>;
     const media = notaIntegrada(n, modo);
-    const classe = classificar(n, modo);
-    const crit = criteriosSweet(n, media);
-    // comparação com o cálculo anterior (só no modo ancorado)
-    const nAnterior = { ...n, ...(n.clima !== undefined && dims.clima.notaClassica != null ? { clima: dims.clima.notaClassica } : {}) };
-    const classeAnterior = modo === 'ancorado' ? classificar(nAnterior, 'media') : undefined;
+    const classe = classificar(n, modo, R);
+    const crit = criteriosSweet(n, media, R);
+    // comparação com o modelo anterior: notas anteriores de ICP, Digital e Clima, Clima com peso 0,5 e regras de 27/11
+    const anterior = (d: Dimensao) => (n[d] !== undefined && dims[d].notaClassica != null ? { [d]: dims[d].notaClassica } : {});
+    const nAnterior = modelo === 'v2' ? { ...n, ...anterior('icp'), ...anterior('oportunidadeDigital'), ...anterior('clima') } : { ...n, ...anterior('clima') };
+    const classeAnterior = modelo === 'v2' || modo === 'ancorado' ? classificar(nAnterior, 'media', REGRAS_ANTERIOR) : undefined;
+    const hotspot = modelo === 'v2' && noSweetSpot(classe) && criteriosHotspot(n, media).every(c => c.atendido);
     const motivos =
       classe === 'C'
-        ? [n.icp !== undefined && !atinge(n.icp, REGRAS.C.icpAbaixoDe) ? `ICP ${fmt1(n.icp)} abaixo de ${fmt1(REGRAS.C.icpAbaixoDe)} (trava)` : `Nota integrada ${formatarIntegrada(media)} abaixo de ${fmt1(REGRAS.C.notaAbaixoDe)}`]
+        ? [n.icp !== undefined && !atinge(n.icp, R.C.icpAbaixoDe) ? `ICP ${fmt1(n.icp)} abaixo de ${fmt1(R.C.icpAbaixoDe)} (trava)` : `Nota integrada ${formatarIntegrada(media)} abaixo de ${fmt1(R.C.notaAbaixoDe)}`]
         : crit.filter(c => !c.atendido).map(c => `${c.rotulo} ${c.dimensao === 'nota' ? formatarIntegrada(c.valor) : fmt1(c.valor)}, falta ${fmt1(Math.round((c.minimo - c.valor) * 100) / 100)}`);
     const falta = faltantes[0];
     const aviso = falta ? [`Classificada com 3 de 4: falta avaliar ${ROTULO_DIMENSAO[falta]}`] : [];
     return {
-      ...base, notaIntegrada: media, classeIntegrada: classe, classeAnterior, motivosClassificacao: noSweetSpot(classe) ? aviso : [...motivos, ...aviso], criteriosSweet: crit,
+      ...base, hotspot, notaIntegrada: media, classeIntegrada: classe, classeAnterior, motivosClassificacao: noSweetSpot(classe) ? aviso : [...motivos, ...aviso], criteriosSweet: crit,
       criteriosSweetAtendidos: crit.filter(c => c.atendido).length, situacaoSweetSpot: noSweetSpot(classe) ? 'sweet_spot' : 'fora_por_classe',
       investigacao: falta
         ? {
             dimensao: falta, motivo: dims[falta].resumo, evidenciaNecessaria: EVIDENCIA_NECESSARIA[falta],
             // só há nota que resolve se as outras dimensões já cumprem os mínimos (senão, a trava é outra)
-            notaMinimaParaSweet: noSweetSpot(classe) || !crit.every(c => c.dimensao === 'nota' || c.atendido) ? null : notaMinimaParaSweet(n, falta, modo),
-            notaMinimaParaA1: criteriosA1(n, media).every(c => c.dimensao === 'nota' || c.atendido) ? notaMinimaParaA1(n, falta, modo) : null,
-            podeChegarA1: criteriosA1(n, media).every(c => c.dimensao === 'nota' || c.atendido) && notaMinimaParaA1(n, falta, modo) !== null,
+            notaMinimaParaSweet: noSweetSpot(classe) || !crit.every(c => c.dimensao === 'nota' || c.atendido) ? null : notaMinimaParaSweet(n, falta, modo, R),
+            notaMinimaParaA1: criteriosA1(n, media, R).every(c => c.dimensao === 'nota' || c.atendido) ? notaMinimaParaA1(n, falta, modo, R) : null,
+            podeChegarA1: criteriosA1(n, media, R).every(c => c.dimensao === 'nota' || c.atendido) && notaMinimaParaA1(n, falta, modo, R) !== null,
           }
         : null,
     };
@@ -328,9 +355,9 @@ export function visaoIntegrada(
   const conhecidas = Object.fromEntries(validas.map(d => [d, dims[d].nota!])) as Partial<Notas>;
   const teste = { ...conhecidas, [falta]: 5 } as Notas;
   const media = notaIntegrada(teste, modo);
-  const quebram = criteriosSweet(teste, media).filter(c => !c.atendido && c.dimensao !== falta);
-  const minima = notaMinimaParaSweet(conhecidas, falta, modo);
-  const podeChegarA1 = criteriosA1(teste, media).every(c => c.atendido);
+  const quebram = criteriosSweet(teste, media, R).filter(c => !c.atendido && c.dimensao !== falta);
+  const minima = notaMinimaParaSweet(conhecidas, falta, modo, R);
+  const podeChegarA1 = criteriosA1(teste, media, R).every(c => c.atendido);
   if (quebram.length || minima === null) {
     const motivos = quebram
       .filter(c => c.dimensao !== 'nota')
@@ -338,7 +365,7 @@ export function visaoIntegrada(
     return {
       ...semClasse,
       // o teto usa a faltante no máximo da escala; mostra só o teto da média, nunca a nota de teste
-      motivosClassificacao: motivos.length ? motivos : [`Teto da nota integrada ${formatarIntegrada(media)} (o sweet spot pede ${formatarIntegrada(REGRAS[ENTRADA_SWEET_SPOT].nota)})`],
+      motivosClassificacao: motivos.length ? motivos : [`Teto da nota integrada ${formatarIntegrada(media)} (o sweet spot pede ${formatarIntegrada(R[ENTRADA_SWEET_SPOT].nota)})`],
       situacaoSweetSpot: 'fora_por_criterio',
       investigacao: null,
     };
@@ -349,7 +376,7 @@ export function visaoIntegrada(
     situacaoSweetSpot: 'candidata',
     investigacao: {
       dimensao: falta, motivo: dims[falta].resumo, evidenciaNecessaria: EVIDENCIA_NECESSARIA[falta],
-      notaMinimaParaSweet: minima, notaMinimaParaA1: notaMinimaParaA1(conhecidas, falta, modo), podeChegarA1,
+      notaMinimaParaSweet: minima, notaMinimaParaA1: notaMinimaParaA1(conhecidas, falta, modo, R), podeChegarA1,
     },
   };
 }

@@ -2,15 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { CLASSES, DIMENSOES, LEITURA_CLASSE, ORIGEM, REGRAS, ROTULO_DIMENSAO, TETO_AJUSTE_CLIMA, seloModelo, type ModoClima } from '@/lib/prioridade-config';
+import { CLASSES, DIMENSOES, HOTSPOT, LEITURA_CLASSE, ORIGEM, REGRAS, ROTULO_DIMENSAO, TETO_AJUSTE_CLIMA, seloModelo, type ModeloPrioridade, type ModoClima } from '@/lib/prioridade-config';
 import { formatarNota } from '@/lib/prioridade';
 import { cn } from '@/lib/utils';
 
 const CHAVE = 'vr:prioridade:metodologia-recolhida';
 const n = (v: number) => formatarNota(v);
 
-export function SeloExperimental({ className, modo = 'media' }: { className?: string; modo?: ModoClima }) {
-  return <span className={cn('rounded-chip border border-border-strong px-1.5 py-0.5 text-xs text-text-2', className)}>{seloModelo(modo)}</span>;
+export function SeloExperimental({ className, modo = 'media', modelo = 'anterior' }: { className?: string; modo?: ModoClima; modelo?: ModeloPrioridade }) {
+  return <span className={cn('rounded-chip border border-border-strong px-1.5 py-0.5 text-xs text-text-2', className)}>{seloModelo(modo, modelo)}</span>;
 }
 
 /** Definição curta ao toque ou ao foco (sem depender de hover). */
@@ -28,7 +28,7 @@ const ROTULO_MAPEAMENTO = { documentado: 'Documentado', proposto: 'Proposta expe
  * "Como ler a prioridade": os cinco passos, escritos a partir da mesma configuração que o cálculo usa
  * (lib/prioridade-config.ts). Recolhido por padrão; lembra se a pessoa abriu.
  */
-export function Metodologia({ abrirPedido, modo = 'media' }: { abrirPedido: number; modo?: ModoClima }) {
+export function Metodologia({ abrirPedido, modo = 'media', modelo = 'anterior' }: { abrirPedido: number; modo?: ModoClima; modelo?: ModeloPrioridade }) {
   const [aberto, setAberto] = useState(false);
   const [regra, setRegra] = useState(false);
   const [origem, setOrigem] = useState(false);
@@ -70,6 +70,16 @@ export function Metodologia({ abrirPedido, modo = 'media' }: { abrirPedido: numb
             {[
               <>
                 Quatro perguntas, notas de 1 a 5 (maior = mais oportunidade): {DIMENSOES.map(d => ROTULO_DIMENSAO[d]).join(' · ')}.
+                {modelo === 'v2' && (
+                  <>
+                    {' '}
+                    <Termo
+                      termo="ICP em camadas"
+                      definicao="Filtros (B2B, SP/PR/SC/RS, TI, porte ME/EPP), tese (tecnologia customizável e processo longo, com grau de evidência), dores (área comercial, aquisição L1, fundador, platô) e porte (R$ 10–100 mi, não elimina; acima de 100 mi, teto A2)."
+                    />
+                    : A1 5 · A2 4,5 · B1 4 · B2 3,5 · C 2,5. Oportunidade digital mede viabilidade (L1 3; L2 a L4 4); a aquisição fraca vira dor do ICP.
+                  </>
+                )}
               </>,
               <>
                 {modo === 'ancorado' ? (
@@ -127,6 +137,7 @@ export function Metodologia({ abrirPedido, modo = 'media' }: { abrirPedido: numb
                   ['C', `ICP < ${n(REGRAS.C.icpAbaixoDe)} OU nota integrada < ${n(REGRAS.C.notaAbaixoDe)}`],
                   ['A1', `Nota ≥ ${n(REGRAS.A1.nota)} E ICP ≥ ${n(a1.icp)} E Sinais ≥ ${n(a1.sinais)} E Oportunidade digital ≥ ${n(a1.oportunidadeDigital)}`],
                   ['A2', `Nota ≥ ${n(REGRAS.A2.nota)} E ICP ≥ ${n(a2.icp)} E Sinais ≥ ${n(a2.sinais)} E Oportunidade digital ≥ ${n(a2.oportunidadeDigital)}`],
+                  ['Hotspot', `Dentro do sweet spot, nota ≥ ${n(HOTSPOT.nota)} E Sinais ≥ ${n(HOTSPOT.minimos.sinais)}: abordar agora`],
                   ['B1', `Nota ≥ ${n(REGRAS.B1.nota)}`],
                   ['B2', 'Demais avaliações completas'],
                 ].map(([c, r], i) => (
