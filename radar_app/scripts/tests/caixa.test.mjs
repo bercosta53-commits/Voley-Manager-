@@ -162,3 +162,22 @@ test('vaga de liderança com contribuição válida tem duração longa e revali
   assert.equal(podeAbordar(s,c,'2026-12-01'),false);
   assert.equal(dentroDaJanela(s,'2027-04-01',c),false);
 });
+
+test('filtro de prioridade integrada: hotspot é parte do sweet spot; conta sem prioridade fica fora', async () => {
+  const { filtrarCaixa, atendePrioridade, SEM_FILTROS_CAIXA, temFiltroCaixa } = await import('../../lib/caixa.ts');
+  assert.equal(atendePrioridade('hotspot', ['sweet_spot']), true);
+  assert.equal(atendePrioridade('sweet_spot', ['hotspot']), false);
+  assert.equal(atendePrioridade(null, ['sweet_spot']), false);
+  const contas = new Map([
+    ['h', { vscsStatus: 'Atenção', tier: 'A', uf: 'SP', segmento: '', ramoTI: null, prioridade: 'hotspot' }],
+    ['s', { vscsStatus: 'Atenção', tier: 'A', uf: 'SP', segmento: '', ramoTI: null, prioridade: 'sweet_spot' }],
+    ['x', { vscsStatus: 'Atenção', tier: 'B', uf: 'SP', segmento: '', ramoTI: null, prioridade: null }],
+  ]);
+  const sinais = ['h', 's', 'x'].map(id => ({ id, contaId: id, rotulo: 'Contratação', data: '2026-11-20' }));
+  const ids = f => filtrarCaixa(sinais, { ...SEM_FILTROS_CAIXA, ...f }, contas, '2026-11-28').map(s => s.contaId);
+  assert.deepEqual(ids({ prioridade: ['hotspot'] }), ['h']);
+  assert.deepEqual(ids({ prioridade: ['sweet_spot'] }), ['h', 's']);
+  assert.deepEqual(ids({}), ['h', 's', 'x']);
+  assert.equal(temFiltroCaixa({ ...SEM_FILTROS_CAIXA, prioridade: ['hotspot'] }), true);
+  assert.equal(temFiltroCaixa(SEM_FILTROS_CAIXA), false);
+});

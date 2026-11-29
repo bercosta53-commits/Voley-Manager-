@@ -8,7 +8,7 @@ import { modoClimaDoAmbiente } from './prioridade-config';
 import { DIMENSOES, modeloDoAmbiente, type ModoClima, type ModeloPrioridade } from './prioridade-config';
 import { icpPorCamadas, type IcpCamadas } from './icp-camadas';
 import type { RegrasIcp } from './icp';
-import { compactarDimensao, type LinhaTransporte } from './prioridade-transporte';
+import { compactarDimensao, expandirLinhas, type LinhaTransporte } from './prioridade-transporte';
 
 /**
  * Monta as linhas da tela Prioridade de contas no servidor: só o que a tela usa, em vez da base inteira
@@ -127,4 +127,16 @@ export function opcoesPrioridade(
   if (modelo === 'anterior') return { modelo, ...climaNaPrioridade(base, dadosClima, 'media') };
   const camadas = icpPorCamadas(base, regrasIcp, c => (auditorias.get(`id:${c.id}`) ?? auditorias.get(dominio(c.dominio)))?.nivel ?? null);
   return { modelo, icpDe: (id: string) => camadas[id] ?? null, ...climaNaPrioridade(base, dadosClima, varClima) };
+}
+
+/**
+ * Prioridade integrada de cada conta (a mesma do Radar), só o que vira filtro em outras telas: hotspot ou sweet spot.
+ * Calculada no servidor; o navegador recebe só este mapa curto.
+ */
+export function prioridadePorConta(base: Base, dadosAquisicao: DadosAquisicao, dadosClima: DadosClima, regrasIcp: RegrasIcp): Record<string, 'hotspot' | 'sweet_spot'> {
+  const auditorias = auditoriasPorDominio(fonteAquisicao(base, dadosAquisicao));
+  const linhas = expandirLinhas(linhasPrioridade(base, auditorias, new Date(), climaPorCodigo(dadosClima), opcoesPrioridade(base, dadosClima, regrasIcp, auditorias)));
+  const out: Record<string, 'hotspot' | 'sweet_spot'> = {};
+  for (const l of linhas) if (l.visao.situacaoSweetSpot === 'sweet_spot') out[l.contaId] = l.visao.hotspot ? 'hotspot' : 'sweet_spot';
+  return out;
 }

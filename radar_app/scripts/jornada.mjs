@@ -218,7 +218,7 @@ try {
   const totalLista = async () => Number((await pc.locator('main span', { hasText: /^\d+ sina(l|is) · / }).first().innerText()).match(/^\d+/)[0]);
   const ordemSel = pc.getByRole('combobox', { name: 'Ordenar a caixa' });
   conferir((await ordemSel.inputValue()) === 'prioridade', 'a caixa abre ordenada por prioridade comercial');
-  const contadores = pc.locator('main ul[aria-label^="Sinais na caixa por estágio"] button');
+  const contadores = pc.locator('main ul[aria-label^="Sinais na caixa por estágio"] li');
   const somaContadores = (await contadores.allInnerTexts()).reduce((n, x) => n + Number(x.match(/\d+/)[0]), 0);
   const total = await totalLista();
   conferir(total > 0 && somaContadores === total, 'contadores por estágio somam o total da lista', `${somaContadores} ≠ ${total}`);
@@ -226,11 +226,19 @@ try {
   conferir(!textoMain.includes('(a identificar)'), 'nenhum "(a identificar)" na caixa');
   const listaTexto = await pc.locator('main [role="option"]').allInnerTexts();
   conferir(listaTexto.length > 0 && listaTexto.every(x => !/\+0(?:\s|$)|a pontuar/.test(x)), 'fila não mostra zero pontos ou sinais a pontuar');
-  const primeiro = contadores.filter({ hasNotText: 'Sem estágio' }).first();
-  const nPrimeiro = Number((await primeiro.innerText()).match(/\d+/)[0]);
+  // o contador leva à tela de Contas, já filtrada no mesmo estágio
+  const primeiro = pc.locator('main ul[aria-label^="Sinais na caixa por estágio"] a').first();
+  const estagio = (await primeiro.innerText()).replace(/^\d+\s*/, '').trim();
   await primeiro.click();
-  await pc.waitForTimeout(200);
-  conferir((await totalLista()) === nPrimeiro && pc.url().includes('f='), 'clicar num estágio filtra a lista e guarda o filtro na URL', `${await totalLista()} ≠ ${nPrimeiro}`);
+  await pc.waitForURL(/\/contas\?f=/);
+  await pc.waitForLoadState('networkidle');
+  conferir(decodeURIComponent(pc.url()).includes(`"estagios":["${estagio}"]`), 'clicar num estágio leva a Contas filtrada nesse estágio', pc.url());
+  await pc.locator('main button[aria-haspopup="listbox"]').first().waitFor();
+  const menusContas = await pc.locator('main button[aria-haspopup="listbox"]').allInnerTexts();
+  conferir(menusContas.some(m => m.startsWith('Estágio do score')), 'Contas tem o filtro "Estágio do score"', menusContas.join(' | '));
+  // filtro da caixa pela URL e "Limpar filtros"
+  await pc.goto(app.url(`/?f=${encodeURIComponent(JSON.stringify({ estagios: [estagio] }))}`), { waitUntil: 'networkidle' });
+  conferir((await totalLista()) < total && pc.url().includes('f='), 'filtro de estágio na URL filtra a caixa');
   await pc.getByRole('button', { name: 'Limpar filtros' }).first().click();
   await pc.waitForTimeout(200);
   conferir((await totalLista()) === total && !pc.url().includes('f='), '"Limpar filtros" volta a lista inteira');
