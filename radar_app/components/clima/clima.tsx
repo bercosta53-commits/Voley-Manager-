@@ -23,7 +23,7 @@ function quando(iso: string) {
  * indicadores macro no topo; mapa de verticais com o painel da selecionada; de onde vem o clima; linha do
  * tempo; relatório por vertical. Contas, tier e VSCS vêm da base; o resto de data/clima.json.
  */
-export function TelaClima({ base, dados, pulso }: { base: Base; dados: DadosClima; pulso?: LeituraPulso }) {
+export function TelaClima({ base, dados, pulso, naNota = false }: { base: Base; dados: DadosClima; pulso?: LeituraPulso; naNota?: boolean }) {
   const clima = useMemo(() => calcularClima(dados, base), [dados, base]);
   const [sel, setSel] = useState('ESP01');
   const [filtro, setFiltro] = useState<EstadoClima | 'todos'>('todos');
@@ -75,7 +75,7 @@ export function TelaClima({ base, dados, pulso }: { base: Base; dados: DadosClim
           <Indicadores clima={clima} />
         </section>
 
-        {pulso && <ContextoPulso leitura={pulso} />}
+        {pulso && <ContextoPulso leitura={pulso} naNota={naNota} />}
 
         <PoliticaBolsa clima={clima} />
 

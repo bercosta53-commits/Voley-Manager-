@@ -71,10 +71,10 @@ function Linha({ v }: { v: VerticalPulso }) {
 
 /**
  * Contexto × pulso: o clima que o noticiário e os indicadores descrevem, ao lado do que as empresas da própria
- * base estão fazendo (crescimento de equipe e contratação/expansão). Leitura proposta, explicada na própria tela;
- * não muda a nota do Clima nem a prioridade. Cálculo em lib/clima-pulso.ts.
+ * base estão fazendo (crescimento de equipe e contratação/expansão), explicada na própria tela. Com o modo ancorado e
+ * a edição elegível, ajusta a prioridade em até ±0,25 (lib/prioridade.ts); o selo diz qual é o caso. Cálculo em lib/clima-pulso.ts.
  */
-export function ContextoPulso({ leitura }: { leitura: LeituraPulso }) {
+export function ContextoPulso({ leitura, naNota = false }: { leitura: LeituraPulso; naNota?: boolean }) {
   if (!leitura.disponivel)
     return (
       <section aria-labelledby="contexto-pulso" className="vr-card p-5">
@@ -99,7 +99,9 @@ export function ContextoPulso({ leitura }: { leitura: LeituraPulso }) {
         <h2 id="contexto-pulso" className="text-md font-semibold">
           Contexto × pulso: o que se diz e o que as empresas fazem
         </h2>
-        <span className="rounded-chip border border-border px-2 py-0.5 text-xs text-text-3">Leitura proposta · ainda não entra na prioridade</span>
+        <span className="rounded-chip border border-border px-2 py-0.5 text-xs text-text-3">
+          {naNota ? 'Entra na prioridade · ajusta a nota em até ±0,25' : 'Leitura de contexto · fora da nota nesta edição'}
+        </span>
       </div>
       <p className="mt-1 max-w-3xl text-sm text-text-2">{frase}</p>
 
@@ -161,8 +163,8 @@ export function ContextoPulso({ leitura }: { leitura: LeituraPulso }) {
         <div className="min-w-0">
           <Rotulo como="h3">Contra a maré</Rotulo>
           <p className="mt-1 text-xs text-text-2">
-            Crescem 10% ou mais, ou estão contratando ou expandindo, num setor que o contexto lê como negativo. O clima do setor não rebaixa estas contas, e o contraste é argumento de
-            abordagem.
+            A equipe cresceu 10% ou mais em 12 meses, num setor que o contexto lê como negativo. O clima do setor não rebaixa estas contas, e o contraste é argumento de abordagem.
+            Contratação registrada aparece como informação, mas não protege sozinha: ela já conta nos Sinais.
           </p>
           <p className="mt-2 text-sm">
             <b className="vr-data text-lg font-semibold">{leitura.totalContraMare}</b> <span className="text-text-2">contas · Tier A primeiro</span>
@@ -206,8 +208,8 @@ export function ContextoPulso({ leitura }: { leitura: LeituraPulso }) {
             pessoas são ruído) e 30% pela fatia que contrata ou expande em 90 dias, comparada com a base.
           </li>
           <li>
-            <b className="font-medium text-foreground">3. Relativo e contra a maré</b>: o que diferencia é estar acima ou abaixo da média da base; uma conta que cresce num setor negativo
-            não perde nota pelo setor.
+            <b className="font-medium text-foreground">3. Relativo e contra a maré</b>: o que diferencia é estar acima ou abaixo da média da base; uma conta cuja equipe cresce 10% ou mais
+            num setor negativo não perde nota pelo setor.
           </li>
         </ol>
       </details>

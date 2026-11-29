@@ -9,7 +9,8 @@
  * - Clima composto: 0,35 × contexto + 0,65 × pulso.
  * - Relativo: o composto de cada vertical menos a média ponderada da base. Um macro ruim para todo mundo não
  *   diferencia ninguém; o que diferencia é estar acima ou abaixo da média.
- * - Contra a maré: conta crescendo 10% ou mais (OGI) ou contratando/expandindo (90 dias) num setor de contexto negativo. O lado
+ * - Contra a maré: conta com equipe crescendo 10% ou mais (OGI) num setor de contexto negativo (contratação registrada não
+ *   protege sozinha: já pontua no VSCS). O lado
  *   negativo do clima não rebaixa essa conta.
  * - Efeito na prioridade (só simulação): ancorado no neutro, ±0,25 ponto de nota no máximo.
  *
@@ -90,8 +91,13 @@ export const climaComposto = (contexto: number, pulso: number | null) => r2(puls
 
 /** a conta cresce de verdade: crescimento de equipe de 10% ou mais */
 export const cresceDeVerdade = (c: Pick<ContaPulso, 'ogi' | 'crescimentoPct'>) => c.ogi === 'crescimento' && (c.crescimentoPct ?? 0) >= CRESCIMENTO_CONTRA_MARE_PCT;
-/** Contra a maré: num setor de contexto negativo, a conta cresce 10% ou mais ou contrata/expande (90 dias). */
-export const contraAMare = (c: Pick<ContaPulso, 'ogi' | 'crescimentoPct' | 'movimento'>, contextoDoSetor: number) => contextoDoSetor < 0 && (cresceDeVerdade(c) || c.movimento);
+/**
+ * Contra a maré: num setor de contexto negativo, a equipe da conta cresceu 10% ou mais em 12 meses (OGI).
+ * Contratação ou expansão registradas NÃO protegem sozinhas: esses fatos já pontuam no VSCS (Sinais), e usá-los de
+ * novo aqui contava o mesmo movimento duas vezes (simulação de 28/11: 43 de 45 protegidas só por movimento).
+ * O movimento segue no pulso agregado da vertical e aparece na lista como informação.
+ */
+export const contraAMare = (c: Pick<ContaPulso, 'ogi' | 'crescimentoPct'>, contextoDoSetor: number) => contextoDoSetor < 0 && cresceDeVerdade(c);
 
 /**
  * Efeito do clima na nota integrada (simulação): ancorado no neutro, proporcional ao clima relativo, limitado a
