@@ -216,13 +216,19 @@ export interface FiltrosCaixa {
   janela: 7 | 30 | 90 | null;
   /** nome do playbook combinado ativo na conta (fase 3), ou QUALQUER_PLAYBOOK */
   playbooks: string[];
+  /** prioridade integrada da conta (modelo 2): hotspot ou sweet spot; o sweet spot inclui o hotspot */
+  prioridade?: PrioridadeConta[];
 }
-export const SEM_FILTROS_CAIXA: FiltrosCaixa = { estagios: [], tipos: [], tiers: [], setores: [], ufs: [], janela: null, playbooks: [] };
+export type PrioridadeConta = 'hotspot' | 'sweet_spot';
+export const ROTULO_PRIORIDADE: Record<PrioridadeConta, string> = { hotspot: 'Hotspot', sweet_spot: 'Sweet spot' };
+export const SEM_FILTROS_CAIXA: FiltrosCaixa = { estagios: [], tipos: [], tiers: [], setores: [], ufs: [], janela: null, playbooks: [], prioridade: [] };
+/** a conta atende o filtro de prioridade: hotspot é parte do sweet spot */
+export const atendePrioridade = (p: PrioridadeConta | null | undefined, filtro: PrioridadeConta[]) => !!p && (filtro.includes(p) || (p === 'hotspot' && filtro.includes('sweet_spot')));
 export const QUALQUER_PLAYBOOK = 'Qualquer playbook';
 export const SEM_SETOR = 'Sem setor';
 export const SEM_UF = 'Sem UF';
 
-type ContaFiltro = Pick<Conta, 'vscsStatus' | 'tier' | 'uf' | 'segmento' | 'ramoTI'> & Partial<Pick<Conta, 'icp' | 'v2'>> & { playbook?: string };
+type ContaFiltro = Pick<Conta, 'vscsStatus' | 'tier' | 'uf' | 'segmento' | 'ramoTI'> & Partial<Pick<Conta, 'icp' | 'v2'>> & { playbook?: string; prioridade?: PrioridadeConta | null };
 export const setorDe = (c?: ContaFiltro) => c?.ramoTI?.nome ?? (c?.segmento || SEM_SETOR);
 export const temFiltroCaixa = (f: FiltrosCaixa) => JSON.stringify({ ...SEM_FILTROS_CAIXA, ...f }) !== JSON.stringify(SEM_FILTROS_CAIXA);
 
@@ -237,6 +243,7 @@ export function filtrarCaixa(lista: Sinal[], f: FiltrosCaixa, contas: Map<string
     if (ignorar !== 'ufs' && f.ufs.length && !f.ufs.includes(c?.uf || SEM_UF)) return false;
     if (ignorar !== 'janela' && f.janela && idadeDias(s, dataCarga) > f.janela) return false;
     if (ignorar !== 'playbooks' && f.playbooks?.length && !(c?.playbook && (f.playbooks.includes(QUALQUER_PLAYBOOK) || f.playbooks.includes(c.playbook)))) return false;
+    if (ignorar !== 'prioridade' && f.prioridade?.length && !atendePrioridade(c?.prioridade, f.prioridade)) return false;
     return true;
   });
 }

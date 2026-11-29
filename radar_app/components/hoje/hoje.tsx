@@ -31,8 +31,8 @@ import { playbooksPorConta } from '@/lib/playbooks';
 import { BlocoPlaybook } from './playbook';
 import { useViasQuentes } from '@/components/conta/relacionamento';
 import {
-  ORDENS, ORDEM_PADRAO, QUALQUER_PLAYBOOK, SEM_FILTROS_CAIXA, contarOpcoes, dentroDaJanela, elegivelCaixa, podeAbordar, filtrarCaixa, ordenarCaixa, porEstagio, temFiltroCaixa,
-  type FiltrosCaixa, type Ordem,
+  ORDENS, ORDEM_PADRAO, QUALQUER_PLAYBOOK, ROTULO_PRIORIDADE, SEM_FILTROS_CAIXA, atendePrioridade, contarOpcoes, dentroDaJanela, elegivelCaixa, podeAbordar, filtrarCaixa, ordenarCaixa, porEstagio, temFiltroCaixa,
+  type FiltrosCaixa, type Ordem, type PrioridadeConta,
 } from '@/lib/caixa';
 
 export type EstadoTela = 'normal' | 'carregando' | 'vazio' | 'erro' | 'sem-permissao';
@@ -70,7 +70,7 @@ const ESTADOS: EstadoTela[] = ['carregando', 'vazio', 'erro', 'sem-permissao'];
 
 const POR_GRUPO = 20;
 
-export function Hoje({ base: baseOriginal, estadoTela: estadoFixo }: { base: Base; estadoTela?: EstadoTela }) {
+export function Hoje({ base: baseOriginal, estadoTela: estadoFixo, prioridade = {} }: { base: Base; estadoTela?: EstadoTela; prioridade?: Record<string, PrioridadeConta> }) {
   // ?estado=... mostra cada estado obrigatório da tela, para revisão.
   const [estadoUrl, setEstadoUrl] = useState<EstadoTela>('normal');
   useEffect(() => {
@@ -125,10 +125,10 @@ export function Hoje({ base: baseOriginal, estadoTela: estadoFixo }: { base: Bas
   const viasQuentes = useViasQuentes();
   // contas com o nome do playbook ativo, para o filtro "Playbook" (lib/caixa.ts)
   const contasFiltro = useMemo(() => {
-    const m = new Map<string, Conta & { playbook?: string }>();
-    for (const [id, c] of contas) m.set(id, playbooks.has(id) ? { ...c, playbook: playbooks.get(id)!.playbook.nome } : c);
+    const m = new Map<string, Conta & { playbook?: string; prioridade?: PrioridadeConta | null }>();
+    for (const [id, c] of contas) m.set(id, { ...c, ...(playbooks.has(id) && { playbook: playbooks.get(id)!.playbook.nome }), prioridade: prioridade[id] ?? null });
     return m;
-  }, [contas, playbooks]);
+  }, [contas, playbooks, prioridade]);
   // janela de validade por tipo: sinal vencido sai da caixa e fica só na conta e no gráfico (lib/caixa.ts)
   const caixaPontuada = useMemo(() => listas.caixa.filter(elegivelCaixa), [listas.caixa]);
   const caixaValida = useMemo(() => caixaPontuada.filter(s => dentroDaJanela(s, hoje, contas.get(s.contaId))), [caixaPontuada, hoje, contas]);
@@ -164,7 +164,7 @@ export function Hoje({ base: baseOriginal, estadoTela: estadoFixo }: { base: Bas
   // celular: filtros recolhidos num botão; lista agrupada por período, 20 por grupo
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [mostrarGrupo, setMostrarGrupo] = useState<Record<string, number>>({});
-  const filtrosAtivos = (['tipos', 'tiers', 'setores', 'ufs', 'playbooks', 'estagios'] as const).filter(k => (filtros[k] as unknown[] | undefined)?.length).length + (filtros.janela ? 1 : 0);
+  const filtrosAtivos = (['tipos', 'tiers', 'setores', 'ufs', 'playbooks', 'estagios', 'prioridade'] as const).filter(k => (filtros[k] as unknown[] | undefined)?.length).length + (filtros.janela ? 1 : 0);
   // mudar filtro ou ordem volta o foco do j/k para o primeiro da nova lista
   useEffect(() => setFoco(0), [ordem, filtros]);
   const lista = useMemo(
@@ -191,6 +191,20 @@ export function Hoje({ base: baseOriginal, estadoTela: estadoFixo }: { base: Bas
     () => porEstagio(semEstagio, contas, [...FAIXAS_VSCS].map(([, st]) => st)).filter(x => x.n > 0),
     [semEstagio, contas],
   );
+  // sinais das contas no hotspot e no sweet spot da prioridade integrada (com os outros filtros aplicados)
+  const porPrioridade = useMemo(() => {
+    const semP = filtrarCaixa(caixaValida, filtros, contasFiltro, dataCarga, 'prioridade');
+    return (['hotspot', 'sweet_spot'] as PrioridadeConta[])
+      .map(p => ({ p, n: semP.filter(s => atendePrioridade(contasFiltro.get(s.contaId)?.prioridade, [p])).length }))
+      .filter(x => x.n > 0);
+  }, [caixaValida, filtros, contasFiltro, dataCarga]);
+  // ao ligar um filtro pelos contadores do topo, a tela desce até a lista filtrada
+  const refLista = useRef<HTMLDivElement>(null);
+  const irParaLista = () => requestAnimationFrame(() => refLista.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  const filtrosDoTopo = [
+    ...(filtros.prioridade ?? []).map(p => ({ rotulo: ROTULO_PRIORIDADE[p], tirar: () => mudarFiltro({ prioridade: (filtros.prioridade ?? []).filter(x => x !== p) }) })),
+    ...filtros.estagios.map(st => ({ rotulo: st, tirar: () => mudarFiltro({ estagios: filtros.estagios.filter(x => x !== st) }) })),
+  ];
   const opcoes = useMemo(
     () => ({
       tipos: contarOpcoes(caixaValida, filtros, contasFiltro, dataCarga, 'tipos'),
@@ -204,7 +218,7 @@ export function Hoje({ base: baseOriginal, estadoTela: estadoFixo }: { base: Bas
   // estado vazio por filtro: sugere tirar o filtro que mais devolve sinais
   const sugestao = useMemo(() => {
     if (lista.length || !temFiltroCaixa(filtros)) return null;
-    const grupos: [keyof FiltrosCaixa, string][] = [['estagios', 'estágio'], ['tipos', 'tipo de sinal'], ['tiers', 'tier'], ['setores', 'setor'], ['ufs', 'UF'], ['janela', 'janela'], ['playbooks', 'playbook']];
+    const grupos: [keyof FiltrosCaixa, string][] = [['prioridade', 'prioridade integrada'], ['estagios', 'estágio'], ['tipos', 'tipo de sinal'], ['tiers', 'tier'], ['setores', 'setor'], ['ufs', 'UF'], ['janela', 'janela'], ['playbooks', 'playbook']];
     return grupos
       .filter(([g]) => (g === 'janela' ? filtros.janela : (filtros[g] as string[] | undefined)?.length))
       .map(([g, rotulo]) => ({ g, rotulo, n: filtrarCaixa(caixaValida, filtros, contasFiltro, dataCarga, g).length }))
@@ -489,32 +503,65 @@ export function Hoje({ base: baseOriginal, estadoTela: estadoFixo }: { base: Bas
                 .join(' · ')}
             </p>
           </div>
-          {!semDados && !carregando && porStatus.length > 0 && (
-            <ul aria-label={`Sinais na caixa por estágio do score: ${semEstagio.length} no total`} className="flex flex-wrap items-center gap-1.5">
-              {porStatus.map(({ estagio: st, n: q }) => {
-                const ativo = st !== 'Sem estágio' && filtros.estagios.includes(st);
-                return (
-                  <li key={st}>
-                    <button
-                      type="button"
-                      aria-pressed={ativo}
-                      disabled={st === 'Sem estágio'}
-                      onClick={() =>
-                        st !== 'Sem estágio' && mudarFiltro({ estagios: ativo ? filtros.estagios.filter(x => x !== st) : [...filtros.estagios, st] })
-                      }
-                      className={cn(
-                        'flex items-center gap-1.5 rounded-chip px-2 py-1 text-xs transition-shadow',
-                        st === 'Sem estágio' ? 'bg-secondary text-text-2' : COR_STATUS_VSCS[st],
-                        ativo && 'ring-2 ring-foreground',
-                      )}
-                    >
-                      <span className="vr-data font-semibold">{q}</span>
-                      {st}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+          {!semDados && !carregando && (porStatus.length > 0 || porPrioridade.length > 0) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {/* prioridade integrada (a mesma do Radar): hotspot é parte do sweet spot; não soma o total da caixa */}
+              <ul aria-label="Sinais de contas por prioridade integrada" className="flex flex-wrap items-center gap-1.5">
+                {porPrioridade.map(({ p, n: q }) => {
+                  const ativo = (filtros.prioridade ?? []).includes(p);
+                  return (
+                    <li key={p}>
+                      <button
+                        type="button"
+                        aria-pressed={ativo}
+                        title={`${ativo ? 'Tirar o filtro' : 'Mostrar só os sinais de contas'} ${p === 'hotspot' ? 'no hotspot (abordar agora)' : 'no sweet spot da prioridade integrada'}`}
+                        onClick={() => {
+                          mudarFiltro({ prioridade: ativo ? (filtros.prioridade ?? []).filter(x => x !== p) : [...(filtros.prioridade ?? []), p] });
+                          if (!ativo) irParaLista();
+                        }}
+                        className={cn(
+                          'flex cursor-pointer items-center gap-1.5 rounded-chip px-2 py-1 text-xs transition-shadow hover:ring-2 hover:ring-border-strong max-md:py-2',
+                          p === 'hotspot' ? 'bg-ok text-white' : 'bg-ok-bg text-ok',
+                          ativo && 'ring-2 ring-foreground hover:ring-foreground',
+                        )}
+                      >
+                        <span className="vr-data font-semibold">{q}</span>
+                        {ROTULO_PRIORIDADE[p]}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {porPrioridade.length > 0 && porStatus.length > 0 && <span aria-hidden className="mx-1 h-5 w-px bg-border" />}
+              <ul aria-label={`Sinais na caixa por estágio do score: ${semEstagio.length} no total`} className="flex flex-wrap items-center gap-1.5">
+                {porStatus.map(({ estagio: st, n: q }) => {
+                  const ativo = st !== 'Sem estágio' && filtros.estagios.includes(st);
+                  return (
+                    <li key={st}>
+                      <button
+                        type="button"
+                        aria-pressed={ativo}
+                        disabled={st === 'Sem estágio'}
+                        title={st === 'Sem estágio' ? undefined : `${ativo ? 'Tirar o filtro' : 'Mostrar só os sinais de contas em'} ${st}`}
+                        onClick={() => {
+                          if (st === 'Sem estágio') return;
+                          mudarFiltro({ estagios: ativo ? filtros.estagios.filter(x => x !== st) : [...filtros.estagios, st] });
+                          if (!ativo) irParaLista();
+                        }}
+                        className={cn(
+                          'flex items-center gap-1.5 rounded-chip px-2 py-1 text-xs transition-shadow max-md:py-2',
+                          st === 'Sem estágio' ? 'bg-secondary text-text-2' : cn(COR_STATUS_VSCS[st], 'cursor-pointer hover:ring-2 hover:ring-border-strong'),
+                          ativo && 'ring-2 ring-foreground hover:ring-foreground',
+                        )}
+                      >
+                        <span className="vr-data font-semibold">{q}</span>
+                        {st}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           )}
         </div>
 
@@ -597,7 +644,26 @@ export function Hoje({ base: baseOriginal, estadoTela: estadoFixo }: { base: Bas
           </p>
         )}
 
-        {conteudo}
+        <div ref={refLista} className="scroll-mt-4">
+          {filtrosDoTopo.length > 0 && (
+            <p role="status" className="mb-3 flex flex-wrap items-center gap-1.5 text-sm text-text-2">
+              Filtrando por
+              {filtrosDoTopo.map(f => (
+                <button
+                  key={f.rotulo}
+                  type="button"
+                  onClick={f.tirar}
+                  aria-label={`Tirar o filtro ${f.rotulo}`}
+                  className="inline-flex items-center gap-1 rounded-chip border border-border bg-card px-2 py-0.5 text-xs font-medium text-foreground hover:bg-muted"
+                >
+                  {f.rotulo} <span aria-hidden>×</span>
+                </button>
+              ))}
+              <span className="vr-data text-xs text-text-3">· {plural(lista.length, 'sinal', 'sinais')}</span>
+            </p>
+          )}
+          {conteudo}
+        </div>
 
         {comLista && visao === 'caixa' && (
           <button
