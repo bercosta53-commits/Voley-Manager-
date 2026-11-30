@@ -45,6 +45,10 @@ export function Faixa({
       <h2 id="faixa-titulo" className="sr-only">
         Do ambiente ao sweet spot
       </h2>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-sm font-semibold">Classes de prioridade integrada</h3>
+        <p className="text-xs text-text-3">Base completa · clique em uma classe para filtrar</p>
+      </div>
       <div className="flex flex-wrap items-stretch gap-1.5 xl:flex-nowrap">
         <div className="flex w-full min-w-[118px] flex-col justify-center rounded-control border border-border bg-card px-3 py-2 sm:w-auto">
           <Rotulo como="span" caps>Ambiente</Rotulo>
@@ -73,7 +77,7 @@ export function Faixa({
                 >
                   <span className="flex items-center gap-1.5 text-xs font-semibold tracking-wide whitespace-nowrap text-text-2 uppercase">
                     <span aria-hidden className="size-2 shrink-0 rounded-[2px]" style={ESTILO[s.id].marca} />
-                    <span className="truncate" title={s.grupo}>{s.grupo}</span>
+                    <span className="truncate" title={s.id === 'sem_metrica' ? 'Sem métrica' : s.id === 'a1' || s.id === 'A2' ? 'Sweet spot' : 'Classe integrada'}>{s.id === 'sem_metrica' ? 'Sem métrica' : s.id === 'a1' || s.id === 'A2' ? 'Sweet spot' : 'Classe integrada'}</span>
                     {ativo && <span className="sr-only">(filtro ativo)</span>}
                   </span>
                   <span className="flex items-baseline gap-1.5">
