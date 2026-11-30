@@ -15,6 +15,7 @@ export interface LinhaPrioridade {
   setor: string | null;
   /** Especialização de mercado (Agtech, Fintech etc.), apenas para visualização. */
   verticalMercado?: string | null;
+  clusterEstrategico?: import('./cluster-estrategico').ClusterEstrategico;
   uf: string;
   tier: string;
   evidencia: { texto: string; fonte: string | null; url: string | null; data: string | null } | null;
