@@ -145,9 +145,10 @@ function Alvo({
       y: Math.max(0, Math.min(max, a.y + py * (L / a.zoom - lado))),
     };
     setAncoraDica(null);
+    onDestaque(null);
     setZoom(z);
     animar();
-  }, [L, animar]);
+  }, [L, animar, onDestaque]);
   useEffect(() => {
     const el = svg.current;
     if (!el) return;
@@ -289,7 +290,7 @@ function Alvo({
               opacity={destaque && !on ? 0.45 : 1}
               className="cursor-pointer"
               onMouseEnter={e => mostrarDica(p.linha.contaId, e.clientX, e.clientY)}
-              onMouseMove={e => mostrarDica(p.linha.contaId, e.clientX, e.clientY)}
+              onMouseMove={e => { if (ancoraDica?.id !== p.linha.contaId) mostrarDica(p.linha.contaId, e.clientX, e.clientY); }}
               onMouseLeave={fecharDica}
               onClick={() => { fecharDica(); onSelecionar(p.linha.contaId); }}
               tabIndex={0}
