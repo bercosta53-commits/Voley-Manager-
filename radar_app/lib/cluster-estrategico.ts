@@ -1,0 +1,39 @@
+/** Classificação exclusivamente visual v1. Não alimenta ICP, VSCS, Clima nem especialização.
+ * Mercado registrado tem prioridade; ramo é uma alternativa horizontal, não uma vertical inferida.
+ */
+const RAMOS: Record<string,string> = {
+  SW01:'Desenvolvimento de software', SW02:'ERP & Gestão empresarial', SW03:'Software especializado',
+  SW04:'SaaS B2B', SW05:'Produtos digitais', SW06:'E-commerce tech',
+  SV07:'Consultoria & Integração', SV08:'Consultoria & Integração', SV09:'Consultoria & Integração',
+  SV10:'Outsourcing de TI', SV11:'Serviços gerenciados de TI',
+  IN12:'Cloud & Infraestrutura', IN13:'Cloud & Infraestrutura', IN14:'Cloud & Infraestrutura',
+  IN15:'Cloud & Infraestrutura', IN16:'Cloud & Infraestrutura',
+  DA17:'Dados & Analytics', DA18:'Dados & Analytics', DA19:'Inteligência artificial', DA20:'Automação de processos',
+  SE21:'Cibersegurança', SE22:'Identidade & Acesso', SE23:'Privacidade de dados',
+  EN25:'DevOps & Qualidade', EN27:'IoT', EN28:'Indústria 4.0',
+};
+type Revisao = { nome: string; fonte: string };
+/** Refinamentos verificáveis no site institucional, somente onde não há mercado específico registrado. */
+const REVISOES: Record<string,Revisao> = {
+  'audaces.com': {nome:'Indústria 4.0', fonte:'https://audaces.com/pt-br/quem-somos'},
+  'auvo.com': {nome:'Gestão de serviços de campo', fonte:'https://www.auvo.com/sobre'},
+  'gtplan.net': {nome:'Logtech', fonte:'https://gtplan.net/'},
+  'leverpro.com.br': {nome:'Gestão financeira & contábil', fonte:'https://www.leverpro.com.br/'},
+  'accountfy.com': {nome:'Gestão financeira & contábil', fonte:'https://accountfy.com/'},
+  'nibo.com.br': {nome:'Gestão financeira & contábil', fonte:'https://www.nibo.com.br/'},
+  'sci.com.br': {nome:'Gestão financeira & contábil', fonte:'https://www.sci.com.br/'},
+};
+export type ClusterEstrategico = {nome:string; origem:'mercado'|'ramo'|'revisao'|'pendente'; fonte?:string; revisar:boolean};
+type Entrada = { dominio?:string|null; especializacao?:{codigo?:string|null;nome?:string|null}|null; ramoTI?:{codigo?:string|null;nome?:string|null}|null };
+export function clusterEstrategico(c: Entrada): ClusterEstrategico {
+  const esp = c.especializacao?.codigo ?? '';
+  const mercado = c.especializacao?.nome?.trim();
+  if (esp.startsWith('ESP') && mercado) return {nome:mercado,origem:'mercado',revisar:false};
+  const dominio = (c.dominio ?? '').toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').split('/')[0];
+  const rev = REVISOES[dominio];
+  if (rev) return {...rev,origem:'revisao',revisar:false};
+  const ramo = c.ramoTI?.codigo ?? '';
+  const nome = RAMOS[ramo];
+  if (nome) return {nome,origem:'ramo',revisar:['SW03','SW04','SW05'].includes(ramo)};
+  return {nome:'A investigar',origem:'pendente',revisar:true};
+}
