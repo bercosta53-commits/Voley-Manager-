@@ -412,6 +412,22 @@ try {
   const painel = pagina.locator('aside[aria-labelledby="painel-conta-titulo"]');
   await painel.waitFor();
   conferir((await painel.getByRole('img', { name: /Radar das quatro dimensões/ }).count()) === 1 && (await painel.innerText()).includes('Clima do setor'), 'painel da conta abre com o losango e as quatro dimensões');
+  const avisoModelo = pagina.locator('section[aria-label="Mudança no modelo de prioridade"], section[aria-label="Mudança no Clima"]');
+  for (const largura of [1024, 1280, 1440, 1920]) {
+    await pagina.setViewportSize({width: largura, height: 900});
+    if (await avisoModelo.count()) {
+      const medidas = await avisoModelo.evaluate(el => {
+        const p = el.querySelector(':scope > p');
+        return { largura:el.clientWidth, texto:p.clientWidth, altura:p.clientHeight, rolagem:document.documentElement.scrollWidth > innerWidth };
+      });
+      conferir(medidas.texto >= medidas.largura - 40 && medidas.altura < 200 && !medidas.rolagem, `texto do modelo mantém largura com painel aberto a ${largura}px`, JSON.stringify(medidas));
+    }
+  }
+  await pagina.setViewportSize({width:1440,height:900});
+  await painel.evaluate(el=>el.scrollTop=el.scrollHeight);
+  const fecharPainel = painel.getByRole('button', {name:'Fechar o painel'});
+  const caixaFechar = await fecharPainel.boundingBox();
+  conferir(caixaFechar && caixaFechar.y >= 0 && caixaFechar.y + caixaFechar.height <= 900, 'fechar painel permanece visível ao rolar');
   await painel.getByRole('button', { name: 'Fechar o painel' }).click();
   await pagina.getByRole('combobox', { name: 'Buscar empresa ou setor' }).fill('');
   await pagina.waitForTimeout(300);

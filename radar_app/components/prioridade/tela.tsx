@@ -142,9 +142,9 @@ function MudancaClima({ linhas, ativo, onAlternar, modelo2 = false }: { linhas: 
   const depois = linhas.filter(l => sweet(l.visao.classeIntegrada)).length;
   const hot = linhas.filter(l => l.visao.hotspot).length;
   return (
-    <section aria-label={modelo2 ? 'Mudança no modelo de prioridade' : 'Mudança no Clima'} className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-border bg-card px-4 py-3 text-sm">
+    <section aria-label={modelo2 ? 'Mudança no modelo de prioridade' : 'Mudança no Clima'} className="mb-4 grid min-w-0 gap-3 rounded-card border border-border bg-card px-4 py-3 text-sm">
       {modelo2 ? (
-        <p className="min-w-0 flex-1 text-text-2">
+        <p className="min-w-0 leading-relaxed text-text-2">
           <b className="font-medium text-foreground">Modelo 2 da prioridade.</b> ICP em camadas (B2B, tese de tecnologia customizável com processo longo, dores e porte), hotspot a
           partir de 4 e sweet spot a partir de 3,5, Oportunidade digital como viabilidade e Clima ajustando até ±0,25.{' '}
           <a href="#como-funciona" className="underline decoration-border-strong underline-offset-4">
@@ -152,7 +152,7 @@ function MudancaClima({ linhas, ativo, onAlternar, modelo2 = false }: { linhas: 
           </a>
         </p>
       ) : (
-        <p className="min-w-0 flex-1 text-text-2">
+        <p className="min-w-0 leading-relaxed text-text-2">
           <b className="font-medium text-foreground">Clima agora ajusta a nota em até ±0,25</b>, pelo contexto do setor e pelo que as empresas da base estão fazendo; quem cresce contra a
           maré não perde nota pelo setor.{' '}
           <Link href="/clima#contexto-pulso" className="underline decoration-border-strong underline-offset-4">
@@ -160,7 +160,8 @@ function MudancaClima({ linhas, ativo, onAlternar, modelo2 = false }: { linhas: 
           </Link>
         </p>
       )}
-      <p className="vr-data flex flex-wrap items-center gap-x-3 text-xs text-text-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+      <p className="vr-data flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-2">
         <span>
           sweet spot <b className="font-semibold text-foreground">{antes}</b> → <b className="font-semibold text-ok">{depois}</b>
         </span>
@@ -183,6 +184,7 @@ function MudancaClima({ linhas, ativo, onAlternar, modelo2 = false }: { linhas: 
           {ativo ? 'Mostrar todas' : `Só as que mudaram (${sobe + desce})`}
         </button>
       )}
+      </div>
     </section>
   );
 }
@@ -372,7 +374,7 @@ export function TelaPrioridade({ base, linhas: linhasServidor }: { base: BaseCas
 
   return (
     <Casca base={base}>
-      <main className={cn('w-full max-w-[1440px] px-4 pt-2 pb-28 md:px-8 md:pt-8 md:pb-16', selecionada && 'md:pr-[464px]')}>
+      <main className={cn('w-full max-w-[1440px] px-4 pt-2 pb-28 md:px-8 md:pt-8 md:pb-16', selecionada && '2xl:pr-[464px]')}>
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="font-display text-2xl font-semibold tracking-tight">Prioridade de contas</h1>
