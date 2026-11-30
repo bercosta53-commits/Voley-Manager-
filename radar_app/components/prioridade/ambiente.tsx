@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { Losango } from './losango';
 import { ArrowRight, Minus, Plus, Maximize } from 'lucide-react';
 import { setoresDoAlvo } from '@/lib/ambiente-setores';
+import { cameraDaVertical, rotulosVisiveis, verticalNoCentro, type CameraRadar } from '@/lib/ambiente-navegacao';
 import { ambiente, FAIXAS_AMBIENTE, LIMITE_APROXIMACAO, LIMITE_PROXIMO, type FaixaAmbiente, type PontoAmbiente } from '@/lib/ambiente';
 import { DIMENSOES, REGRAS, ROTULO_DIMENSAO, type Dimensao } from '@/lib/prioridade-config';
 import type { LinhaPrioridade } from '@/lib/prioridade-filtros';
@@ -110,6 +111,13 @@ function Alvo({
   const c = L / 2;
   const R = 320;
   const [zoom, setZoom] = useState(1);
+  const [verticalSelecionada, setVerticalSelecionada] = useState<string | null>(null);
+  const [verticalHover, setVerticalHover] = useState<string | null>(null);
+  const [verticalCamera, setVerticalCamera] = useState<string | null>(null);
+  const overlay = useRef<HTMLDivElement>(null);
+  const miniJanela = useRef<SVGRectElement>(null);
+  const atualizarOverlay = useRef<(v: CameraRadar) => void>(() => {});
+  const nomeVertical = (p: PontoAmbiente) => p.linha.verticalMercado?.trim() || 'Sem vertical';
   const [ancoraDica, setAncoraDica] = useState<AncoraDica | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const atual = useRef({ zoom: 1, x: 0, y: 0 });
@@ -118,11 +126,48 @@ function Alvo({
   const arrasto = useRef<{ x: number; y: number; sx: number; sy: number; moveu: boolean } | null>(null);
   const suprimirClique = useRef(false);
   const pizza = useMemo(() => setoresDoAlvo(pontos), [pontos]);
+  const selecionada = pizza.setores.find(s => s.nome === verticalSelecionada)?.nome ?? null;
+  const hoverConta = pontos.find(p => p.linha.contaId === destaque);
+  const focoVertical = modo === 'setores' ? (verticalHover ?? selecionada ?? (hoverConta ? nomeVertical(hoverConta) : null) ?? verticalCamera) : null;
+  const realceVertical = modo === 'setores' ? (verticalHover ?? selecionada) : null;
+  const resumoVertical = useMemo(() => {
+    if (!focoVertical) return null;
+    const ps = pontos.filter(p => (p.linha.verticalMercado?.trim() || 'Sem vertical') === focoVertical);
+    if (!ps.length) return null;
+    return { nome: focoVertical, total: ps.length, faixas: FAIXAS_AMBIENTE.map(f => ({ ...f, n: ps.filter(p => p.faixa === f.id).length })) };
+  }, [pontos, focoVertical]);
+  useLayoutEffect(() => {
+    atualizarOverlay.current = v => {
+      const el = overlay.current;
+      if (!el) return;
+      const largura = el.clientWidth;
+      const labels = modo === 'setores' ? rotulosVisiveis(pizza.setores, v, largura, selecionada) : [];
+      const mapa = new Map(labels.map(l => [l.nome, l]));
+      for (const node of el.querySelectorAll<HTMLElement>('[data-vertical-label]')) {
+        const l = mapa.get(node.dataset.verticalLabel ?? '');
+        node.style.display = l ? 'block' : 'none';
+        if (l) { node.style.left = `${l.x}px`; node.style.top = `${l.y}px`; }
+      }
+      if (miniJanela.current) {
+        miniJanela.current.setAttribute('x', String(v.x));
+        miniJanela.current.setAttribute('y', String(v.y));
+        miniJanela.current.setAttribute('width', String(L/v.zoom));
+        miniJanela.current.setAttribute('height', String(L/v.zoom));
+      }
+      const contexto = modo === 'setores' && v.zoom > 1.05 ? verticalNoCentro(pizza.setores, v) : null;
+      setVerticalCamera(prev => prev === contexto ? prev : contexto);
+    };
+    atualizarOverlay.current(atual.current);
+    const observer = new ResizeObserver(() => atualizarOverlay.current(atual.current));
+    if (overlay.current) observer.observe(overlay.current);
+    return () => observer.disconnect();
+  }, [pizza, modo, selecionada, zoom, L]);
 
   // Atualiza somente a câmera vetorial, sem recalcular os pontos ou o layout da página por frame.
   const desenhar = useCallback((v: { zoom: number; x: number; y: number }) => {
     atual.current = v;
     svg.current?.setAttribute('viewBox', `${v.x} ${v.y} ${L / v.zoom} ${L / v.zoom}`);
+    atualizarOverlay.current(v);
   }, [L]);
   const animar = useCallback(() => {
     if (frame.current !== null) return;
@@ -146,6 +191,7 @@ function Alvo({
     };
     setAncoraDica(null);
     onDestaque(null);
+    if (z === 1) { setVerticalSelecionada(null); setVerticalHover(null); }
     setZoom(z);
     animar();
   }, [L, animar, onDestaque]);
@@ -168,6 +214,18 @@ function Alvo({
       frame.current = null;
     };
   }, [mudarZoom]);
+  const irParaVertical = (s: (typeof pizza.setores)[number]) => {
+    if (selecionada === s.nome) { mudarZoom(1); return; }
+    setVerticalSelecionada(s.nome);
+    setVerticalHover(null);
+    setAncoraDica(null);
+    onDestaque(null);
+    const v = cameraDaVertical(s);
+    alvo.current = v;
+    setZoom(v.zoom);
+    animar();
+    svg.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
+  };
   const ativo = ancoraDica ? pontos.find(p => p.linha.contaId === ancoraDica.id && !ocultas.has(p.faixa)) : undefined;
   const mostrarDica = (id: string, x: number, y: number) => {
     if (arrasto.current?.moveu || frame.current !== null) return;
@@ -183,11 +241,12 @@ function Alvo({
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex rounded-control border border-border p-0.5" aria-label="Organização do gráfico">
           {(['setores', 'eixos'] as const).map(m => (
-            <button key={m} type="button" aria-pressed={modo === m} onClick={() => setModo(m)} className={cn('rounded-chip px-2 py-1 text-xs font-medium', modo === m ? 'bg-secondary text-foreground' : 'text-text-3 hover:text-foreground')}>
+            <button key={m} type="button" aria-pressed={modo === m} onClick={() => { setModo(m); setVerticalSelecionada(null); setVerticalHover(null); mudarZoom(1); }} className={cn('rounded-chip px-2 py-1 text-xs font-medium', modo === m ? 'bg-secondary text-foreground' : 'text-text-3 hover:text-foreground')}>
               {m === 'setores' ? 'Por vertical' : 'Por eixos'}
             </button>
           ))}
         </div>
+        {zoom > 1.05 && focoVertical && <p className="min-w-0 text-xs font-medium text-text-2" aria-live="polite">Explorando: <span className="text-foreground">{focoVertical}</span></p>}
         <div className="flex items-center gap-1" aria-label="Zoom do radar">
           <button type="button" aria-label="Diminuir zoom" title="Diminuir zoom" disabled={zoom <= 1} onClick={() => mudarZoom(alvo.current.zoom / 1.25)} className="grid size-8 place-items-center rounded-control border border-border disabled:opacity-30"><Minus className="size-4" /></button>
           <button type="button" aria-label="Restaurar zoom" title="Restaurar zoom" onClick={() => mudarZoom(1)} className="vr-data inline-flex min-h-8 items-center gap-1.5 rounded-control border border-border px-2 py-1.5 text-xs"><Maximize aria-hidden className="size-3.5" />{Math.round(zoom * 100)}%</button>
@@ -287,7 +346,7 @@ function Alvo({
               fill={p.aInvestigar ? 'var(--vr-surface)' : COR[p.faixa]}
               stroke={p.aInvestigar ? COR[p.faixa] : on ? 'var(--vr-text)' : 'var(--vr-surface)'}
               strokeWidth={p.aInvestigar ? 2 : on ? 2 : 1}
-              opacity={destaque && !on ? 0.45 : 1}
+              opacity={realceVertical && nomeVertical(p) !== realceVertical ? (on ? 1 : 0.18) : destaque && !on ? 0.55 : 1}
               className="cursor-pointer"
               onMouseEnter={e => mostrarDica(p.linha.contaId, e.clientX, e.clientY)}
               onMouseMove={e => { if (ancoraDica?.id !== p.linha.contaId) mostrarDica(p.linha.contaId, e.clientX, e.clientY); }}
@@ -303,6 +362,22 @@ function Alvo({
           );
         })}
       </svg>
+      <div ref={overlay} className="pointer-events-none absolute inset-0" aria-hidden="true">
+        {modo === 'setores' && pizza.setores.map(s => <span key={s.nome} data-vertical-label={s.nome}
+          className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-chip border border-border bg-card/95 px-2 py-1 text-xs font-semibold text-foreground shadow-1"
+          style={{ display: 'none' }}>{s.nome}</span>)}
+      </div>
+      {zoom > 1.05 && (
+        <div className="absolute bottom-2 right-2 w-[104px] rounded-control border border-border bg-card/95 p-1.5 shadow-2 sm:w-[140px]" aria-label="Minimapa de navegação">
+          <p className="mb-1 px-1 text-xs font-medium text-text-3">Visão geral</p>
+          <svg viewBox={`0 0 ${L} ${L}`} className="block w-full" role="img" aria-label="Região ampliada no radar">
+            {[...ordem].map(f => <circle key={f} cx={c} cy={c} r={R*RAIO_FAIXA[f]} fill={FUNDO[f]} stroke="var(--vr-border-strong)" strokeWidth={5}/>)}
+            {modo === 'setores' && pizza.setores.map(s => <line key={s.nome} x1={c} y1={c} x2={c+Math.cos(s.inicio)*R*.95} y2={c+Math.sin(s.inicio)*R*.95} stroke="var(--vr-border-strong)" strokeWidth={4}/>)}
+            {visiveis.map(p => { const a = modo === 'setores' ? (pizza.angulos.get(p.linha.contaId) ?? p.angulo) : p.angulo; return <circle key={p.linha.contaId} cx={c+Math.cos(a)*p.raio*R} cy={c+Math.sin(a)*p.raio*R} r={7} fill={COR[p.faixa]}/>; })}
+            <rect ref={miniJanela} x={0} y={0} width={L} height={L} fill="var(--vr-ok)" fillOpacity={0.12} stroke="var(--vr-ok)" strokeWidth={10} />
+          </svg>
+        </div>
+      )}
       </div>
       {modo === 'setores' && pizza.setores.length > 0 && (
         <section className="mx-auto mt-4 max-w-[900px] rounded-control border border-border bg-card" aria-label="Legenda das verticais">
@@ -312,13 +387,32 @@ function Alvo({
           </div>
           <ul className="grid grid-cols-1 gap-px bg-[var(--vr-border)] sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {pizza.setores.map(s => (
-              <li key={s.nome} className="flex min-w-0 items-center justify-between gap-3 bg-card px-4 py-2.5">
+              <li key={s.nome} className="min-w-0 bg-card">
+                <button type="button" aria-pressed={selecionada === s.nome} aria-label={`Explorar ${s.nome}`} onMouseEnter={() => setVerticalHover(s.nome)} onMouseLeave={() => setVerticalHover(null)} onFocus={() => setVerticalHover(s.nome)} onBlur={() => setVerticalHover(null)} onClick={() => irParaVertical(s)} className={cn("flex w-full min-w-0 items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-secondary focus-visible:bg-secondary", selecionada === s.nome && "bg-ok/10")}>
                 <span className="min-w-0 text-xs font-medium leading-snug text-text-2">{s.nome}</span>
                 <span className="vr-data min-w-8 shrink-0 rounded-chip bg-secondary px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums text-foreground">{s.n}</span>
+                </button>
               </li>
             ))}
           </ul>
-          <p className="px-4 py-2 text-xs text-text-3">Todas as fatias têm a mesma área. Os números indicam contas por vertical.</p>
+          <p className="px-4 py-2 text-xs text-text-3">Fatias iguais. Passe o mouse para destacar uma vertical ou clique para explorar.</p>
+        </section>
+      )}
+      {resumoVertical && (
+        <section aria-label="Resumo da vertical" className="mx-auto mt-3 max-w-[900px] rounded-control border border-border bg-card p-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-sm font-semibold">{resumoVertical.nome}</h3>
+            <p className="vr-data text-xs text-text-3">{resumoVertical.total} contas no recorte</p>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {resumoVertical.faixas.map(f => <div key={f.id} className="min-w-0">
+              <p className="flex items-center gap-1.5 text-xs text-text-3"><span className="size-2 shrink-0 rounded-full" style={{background:COR[f.id]}}/>{f.rotulo}</p>
+              <p className="vr-data mt-1 text-lg font-semibold">{f.n}</p>
+            </div>)}
+          </div>
+          <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
+            {resumoVertical.faixas.map(f => <span key={f.id} style={{width:`${100*f.n/resumoVertical.total}%`,background:COR[f.id]}}/>)}
+          </div>
         </section>
       )}
       <p className="mx-auto mt-3 max-w-[900px] text-xs text-text-3">Role sobre o radar ou use + e − para aproximar. Arraste para explorar; clique na porcentagem para voltar à visão geral.</p>

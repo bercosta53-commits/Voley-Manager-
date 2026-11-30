@@ -365,6 +365,19 @@ try {
     await dicaRadar.waitFor({state:'hidden'});
     conferir(true, 'tooltip desaparece ao sair do ponto');
   }
+  const primeiraVertical = legendaVerticais.locator('li button').first();
+  const nomeVertical = (await primeiraVertical.getAttribute('aria-label')).replace('Explorar ', '');
+  await primeiraVertical.hover();
+  conferir(await pagina.getByRole('region', {name:'Resumo da vertical'}).getByRole('heading',{name:nomeVertical,exact:true}).count() === 1, 'hover da legenda mostra indicadores da vertical');
+  await primeiraVertical.click();
+  await pagina.waitForFunction(() => Number(document.querySelector('svg[aria-label^="Ambiente das contas:"]').getAttribute('viewBox').split(' ')[2]) < 365);
+  conferir(await primeiraVertical.getAttribute('aria-pressed') === 'true' && await pagina.locator('[aria-label="Minimapa de navegação"]').isVisible(), 'clique na vertical aproxima e abre minimapa');
+  const rotulosZoom = await pagina.locator('[data-vertical-label]').evaluateAll(els => els.filter(e => getComputedStyle(e).display !== 'none').map(e=>e.textContent));
+  conferir(rotulosZoom.includes(nomeVertical), 'nome da vertical permanece visível durante zoom');
+  conferir(await grafico.locator('circle[role="button"]').count() === qtdPontos, 'exploração por vertical não remove contas');
+  await pagina.getByRole('button', {name:'Restaurar zoom'}).click();
+  await pagina.waitForFunction(() => Number(document.querySelector('svg[aria-label^="Ambiente das contas:"]').getAttribute('viewBox').split(' ')[2]) > 899);
+  conferir(await primeiraVertical.getAttribute('aria-pressed') === 'false' && await pagina.locator('[aria-label="Minimapa de navegação"]').count() === 0, 'reset restaura panorama e limpa foco da vertical');
   const vbInicial = await grafico.getAttribute('viewBox');
   await pagina.getByRole('button', { name: 'Aumentar zoom' }).click();
   await pagina.waitForFunction(() => Number(document.querySelector('svg[aria-label^="Ambiente das contas:"]').getAttribute('viewBox').split(' ')[2]) < 730);
