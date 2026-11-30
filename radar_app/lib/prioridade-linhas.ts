@@ -1,3 +1,4 @@
+import { clusterEstrategico } from './cluster-estrategico';
 import { pontosDe } from './utils';
 import { memoPorBase } from './memoria';
 import type { Base } from './tipos';
@@ -86,6 +87,7 @@ export function linhasPrioridade(
       outrosNomes: [c.razaoSocial].filter((x): x is string => !!x && x !== c.nome),
       setor: c.ramoTI?.nome ?? (c.segmento || null),
       verticalMercado: c.especializacao?.nome?.trim() || null,
+      clusterEstrategico: clusterEstrategico(c),
       uf: c.uf ?? '',
       tier: c.icp?.tier ?? c.tier ?? '',
       evidencia: forte ? { texto: forte.sinal || forte.porQueAgora || forte.rotulo, fonte: forte.fonte || null, url: /^https?:\/\//i.test(forte.url) ? forte.url : null, data: forte.data } : null,
