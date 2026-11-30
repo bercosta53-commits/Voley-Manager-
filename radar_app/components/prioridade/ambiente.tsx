@@ -8,7 +8,7 @@ import { grupoDoPonto, setoresDoAlvo } from '@/lib/ambiente-setores';
 import { cameraDaVertical, rotulosVisiveis, verticalNoCentro, type CameraRadar } from '@/lib/ambiente-navegacao';
 import { ambiente, FAIXAS_AMBIENTE, LIMITE_APROXIMACAO, LIMITE_PROXIMO, type FaixaAmbiente, type PontoAmbiente } from '@/lib/ambiente';
 import { DIMENSOES, REGRAS, ROTULO_DIMENSAO, type Dimensao } from '@/lib/prioridade-config';
-import type { LinhaPrioridade } from '@/lib/prioridade-filtros';
+import { SEGMENTOS, segmentoDe, type LinhaPrioridade } from '@/lib/prioridade-filtros';
 import { cn } from '@/lib/utils';
 import { DicaConta } from '@/components/ui/dica-conta';
 import { resumoDaLinha } from './resumo-linha';
@@ -497,6 +497,13 @@ function Lista({
  */
 export function AmbienteDecisao({ linhas, onSelecionar }: { linhas: LinhaPrioridade[]; onSelecionar: (id: string) => void }) {
   const a = useMemo(() => ambiente(linhas), [linhas]);
+  const conciliacao = useMemo(() => {
+    const porId = new Map(a.pontos.map(p => [p.linha.contaId, p.faixa]));
+    return SEGMENTOS.map(s => {
+      const ls = linhas.filter(l => segmentoDe(l.visao) === s.id);
+      return { ...s, total: ls.length, faixas: FAIXAS_AMBIENTE.map(f => ls.filter(l => porId.get(l.contaId) === f.id).length), fora: ls.filter(l => !porId.has(l.contaId)).length };
+    }).filter(s => s.total > 0);
+  }, [a, linhas]);
   const [destaque, setDestaque] = useState<string | null>(null);
   const [ocultas, setOcultas] = useState<Set<FaixaAmbiente>>(new Set());
   const porFalta = (x: PontoAmbiente, y: PontoAmbiente) => x.falta - y.falta || (nota(y.linha, 'sinais') ?? 0) - (nota(x.linha, 'sinais') ?? 0) || x.linha.nome.localeCompare(y.linha.nome);
@@ -523,13 +530,14 @@ export function AmbienteDecisao({ linhas, onSelecionar }: { linhas: LinhaPriorid
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 id="ambiente-t" className="text-lg font-semibold tracking-tight">
-              Ambiente das contas
+              Proximidade do Sweet Spot
             </h2>
             <p className="mt-0.5 max-w-xl text-xs text-text-3">
               Centro = sweet spot. Por cluster, cada fatia de área igual agrupa empresas por especialização de mercado ou ramo tecnológico; por mercado, mantém a taxonomia original; por eixos, mostra a força da conta. A distância ao centro continua mostrando os pontos de nota que faltam. Ponto vazado: uma dimensão ainda sem avaliação. Tamanho = Tier.
             </p>
           </div>
         </div>
+        <p className="mt-2 text-xs text-text-2"><strong>{linhas.length} contas no recorte atual.</strong> As faixas medem distância ao Sweet Spot, não classes A1–C. A1 + A2 = Sweet Spot; hotspot é um subconjunto.</p>
         <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Faixas do ambiente (clique para mostrar ou esconder)">
           {FAIXAS_AMBIENTE.map(f => {
             const off = ocultas.has(f.id);
@@ -556,6 +564,17 @@ export function AmbienteDecisao({ linhas, onSelecionar }: { linhas: LinhaPriorid
         <p className="mt-2 text-xs text-text-3">
           Próximo: falta até {fmt(LIMITE_PROXIMO)} ponto de nota · em aproximação: até {fmt(LIMITE_APROXIMACAO)} · leitura visual, não muda nota nem classe.
         </p>
+        <details className="mt-3 rounded-control border border-border px-3 py-2">
+          <summary className="cursor-pointer text-sm font-medium">Conferir classes × proximidade ({linhas.length} contas)</summary>
+          <p className="mt-2 text-xs text-text-3">Mesmo recorte do radar, incluindo faixas ocultadas na visualização. Cada conta aparece uma vez.</p>
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full text-xs" aria-label="Conciliação de classes e proximidade">
+              <thead><tr className="border-b border-border text-left"><th className="p-2">Classe</th>{FAIXAS_AMBIENTE.map(f => <th key={f.id} className="p-2 text-right">{f.rotulo}</th>)}{a.semDados > 0 && <th className="p-2 text-right">Fora do mapa</th>}<th className="p-2 text-right">Total</th></tr></thead>
+              <tbody>{conciliacao.map(s => <tr key={s.id} className="border-b border-border"><th scope="row" className="p-2 text-left font-medium">{s.rotulo}</th>{s.faixas.map((n,i) => <td key={i} className="vr-data p-2 text-right">{n}</td>)}{a.semDados > 0 && <td className="vr-data p-2 text-right">{s.fora}</td>}<td className="vr-data p-2 text-right font-semibold">{s.total}</td></tr>)}</tbody>
+              <tfoot><tr><th scope="row" className="p-2 text-left">Total</th>{FAIXAS_AMBIENTE.map(f => <td key={f.id} className="vr-data p-2 text-right font-semibold">{a.porFaixa[f.id]}</td>)}{a.semDados > 0 && <td className="vr-data p-2 text-right font-semibold">{a.semDados}</td>}<td className="vr-data p-2 text-right font-semibold">{linhas.length}</td></tr></tfoot>
+            </table>
+          </div>
+        </details>
       </section>
 
       <section className="vr-card grid min-w-0 gap-6 p-4 md:grid-cols-2 md:p-6" aria-label="Decisão de abordagem">
@@ -565,8 +584,8 @@ export function AmbienteDecisao({ linhas, onSelecionar }: { linhas: LinhaPriorid
         </div>
         <div className="flex min-w-0 flex-col gap-6">
         <Lista
-          titulo="Abordar agora"
-          ajuda="No sweet spot ou a menos de 1,5 ponto, com as quatro dimensões avaliadas"
+          titulo="Priorizar avaliação comercial"
+          ajuda="Sweet spot ou próximo com avaliação completa; proximidade não significa hotspot nem autorização de abordagem"
           itens={abordar}
           vazio="Nenhuma conta no centro ou próxima no recorte atual."
           detalhe={falta}
