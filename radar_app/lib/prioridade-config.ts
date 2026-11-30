@@ -148,10 +148,10 @@ export const ORIGEM = {
   oportunidadeDigital: {
     campoOrigem: 'data/aquisicao.json (auditoria web), ligado à conta pelo domínio',
     escalaOriginal: 'Nível de maturidade observável L1–L4 (lib/aquisicao-maturidade.ts)',
-    transformacao: 'Viabilidade (29/11): L1 → 3 · L2, L3 e L4 → 4. A aquisição fraca (L1) passa a ser dor do ICP, não penalidade. Anterior: L1 → 2 · L2 → 4 · L3 → 4 · L4 → 3',
+    transformacao: 'Aderência comercial (29/11): L1 → 4 · L2 → 5 · L3 → 3 · L4 → 1. L1 provisório mantém ressalva de evidência. Anterior: L1 → 2 · L2 → 4 · L3 → 4 · L4 → 3',
     mapeamento: 'proposto' as const,
     nota: { 1: 2, 2: 4, 3: 4, 4: 3 } as Record<number, number>, // modelo anterior (27/11): régua de espaço
-    notaViabilidade: { 1: 3, 2: 4, 3: 4, 4: 4 } as Record<number, number>, // modelo 2 (29/11): há o mínimo para operar?
+    notaViabilidade: { 1: 4, 2: 5, 3: 3, 4: 1 } as Record<number, number>, // modelo 2: aderência comercial à tese L1/L2
     /** validade proposta para a auditoria web; mais antiga que isso, mostra a nota mas não entra no cálculo */
     validadeDias: 135, // decisão D7 (26/11): um trimestre e meio
   },

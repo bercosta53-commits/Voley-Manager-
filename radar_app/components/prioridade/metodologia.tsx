@@ -77,7 +77,7 @@ export function Metodologia({ abrirPedido, modo = 'media', modelo = 'anterior' }
                       termo="ICP em camadas"
                       definicao="Filtros (B2B, SP/PR/SC/RS, TI, porte ME/EPP), tese (tecnologia customizável e processo longo, com grau de evidência), dores (área comercial, aquisição L1, fundador, platô) e porte (R$ 10–100 mi, não elimina; acima de 100 mi, teto A2)."
                     />
-                    : A1 5 · A2 4,5 · B1 4 · B2 3,5 · C 2,5. Oportunidade digital mede viabilidade (L1 3; L2 a L4 4); a aquisição fraca vira dor do ICP.
+                    : A1 5 · A2 4,5 · B1 4 · B2 3,5 · C 2,5. Oportunidade digital mede aderência à tese comercial (L1 4; L2 5; L3 3; L4 1). L1 provisório não comprova baixa maturidade.
                   </>
                 )}
               </>,
