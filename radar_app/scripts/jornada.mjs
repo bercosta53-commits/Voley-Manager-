@@ -339,6 +339,32 @@ try {
   conferir(retRadar && retDecisao && retDecisao.y >= retRadar.y + retRadar.height - 1 && Math.abs(retRadar.width-retDecisao.width)<2, 'radar ocupa a largura e decisão fica abaixo');
   conferir(await painelDecisao.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length === 2), 'decisão de abordagem em duas colunas no desktop');
   conferir(await grafico.locator('g[aria-label="Verticais em ordem alfabética"] text').count() > 0, 'nomes das verticais no gráfico');
+  const legendaVerticais = pagina.locator('section[aria-label="Legenda das verticais"]');
+  const contagemLegenda = await legendaVerticais.locator('li .vr-data').allTextContents();
+  conferir(contagemLegenda.reduce((s, n) => s + Number(n), 0) === qtdPontos, 'legenda alinhada contabiliza todas as contas do radar');
+  // Escolhe um ponto realmente atingível pelo cursor, inclusive quando há sobreposição de contas.
+  await grafico.scrollIntoViewIfNeeded();
+  const pontoHover = await grafico.evaluate(el => {
+    for (const c of el.querySelectorAll('circle[role="button"]')) {
+      const r = c.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+      if (document.elementFromPoint(x, y) === c) return { x, y, nome: c.getAttribute('aria-label') };
+    }
+    return null;
+  });
+  conferir(!!pontoHover, 'radar tem ponto acessível pelo cursor');
+  if (pontoHover) {
+    await pagina.mouse.move(pontoHover.x, pontoHover.y);
+    const dicaRadar = pagina.getByRole('tooltip', { name: 'Resumo de ' + pontoHover.nome, exact: true });
+    await dicaRadar.waitFor();
+    const rectDica = await dicaRadar.boundingBox();
+    const vp = pagina.viewportSize();
+    conferir(rectDica && rectDica.x >= 0 && rectDica.y >= 0 && rectDica.x + rectDica.width <= vp.width && rectDica.y + rectDica.height <= vp.height, 'tooltip do radar fica dentro da tela');
+    conferir(rectDica && Math.min(Math.abs(rectDica.x - pontoHover.x), Math.abs(rectDica.x + rectDica.width - pontoHover.x)) <= 40, 'tooltip abre ao lado do cursor');
+    conferir(await dicaRadar.getByRole('img', { name: /^Radar das quatro dimensões/ }).count() === 1, 'tooltip mostra radar das quatro dimensões da empresa');
+    await pagina.mouse.move(2, 2);
+    await dicaRadar.waitFor({state:'hidden'});
+    conferir(true, 'tooltip desaparece ao sair do ponto');
+  }
   const vbInicial = await grafico.getAttribute('viewBox');
   await pagina.getByRole('button', { name: 'Aumentar zoom' }).click();
   await pagina.waitForFunction(() => Number(document.querySelector('svg[aria-label^="Ambiente das contas:"]').getAttribute('viewBox').split(' ')[2]) < 730);
