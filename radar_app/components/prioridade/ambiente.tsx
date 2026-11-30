@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Minus, Plus } from 'lucide-react';
-import { hash01 } from '@/lib/proximidade';
+import { setoresDoAlvo } from '@/lib/ambiente-setores';
 import { ambiente, FAIXAS_AMBIENTE, LIMITE_APROXIMACAO, LIMITE_PROXIMO, type FaixaAmbiente, type PontoAmbiente } from '@/lib/ambiente';
 import { DIMENSOES, REGRAS, ROTULO_DIMENSAO, type Dimensao } from '@/lib/prioridade-config';
 import type { LinhaPrioridade } from '@/lib/prioridade-filtros';
@@ -38,34 +38,6 @@ const nota = (l: LinhaPrioridade, d: Dimensao) => {
   const x = l.visao.dimensoes[d];
   return x.nota !== null && x.entraNoCalculo ? x.nota : null;
 };
-
-/** Fatias em ordem alfabética, com espaço mínimo para identificar verticais pequenas.
- * O ângulo vira categoria; o raio e a faixa continuam sendo os do motor original. */
-function setoresDoAlvo(pontos: PontoAmbiente[]) {
-  const grupos = new Map<string, PontoAmbiente[]>();
-  for (const p of pontos) {
-    const nome = p.linha.verticalMercado?.trim() || 'Sem vertical';
-    const grupo = grupos.get(nome) ?? [];
-    grupo.push(p);
-    grupos.set(nome, grupo);
-  }
-  const ordenados = [...grupos.entries()].sort(([a], [b]) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
-  const minimo = Math.min(Math.PI / 24, Math.PI / Math.max(1, ordenados.length));
-  const restante = 2 * Math.PI - minimo * ordenados.length;
-  let inicio = -Math.PI / 2;
-  const angulos = new Map<string, number>();
-  const setores = ordenados.map(([nome, ps], i) => {
-    const largura = minimo + restante * ps.length / Math.max(1, pontos.length);
-    const fim = inicio + largura;
-    // Distribuição angular determinística por ID. Não modifica a distância ao centro.
-    const margem = Math.min(largura * 0.16, 0.035);
-    for (const p of ps) angulos.set(p.linha.contaId, inicio + margem + (largura - 2 * margem) * hash01(p.linha.contaId));
-    const setor = { nome, n: ps.length, inicio, fim, meio: (inicio + fim) / 2, numero: i + 1 };
-    inicio = fim;
-    return setor;
-  });
-  return { setores, angulos };
-}
 
 function Alvo({
   pontos,
@@ -231,7 +203,7 @@ function Alvo({
       <p className="mt-2 text-xs text-text-3">Use + e − para ampliar. Com zoom, arraste ou deslize para explorar.</p>
       {/* cartão da conta em foco (passar o mouse no ponto ou na lista) */}
       {ativo && (
-        <div className="pointer-events-none absolute bottom-0 left-0 max-w-[260px] rounded-control border border-border bg-card p-3 text-xs shadow-2">
+        <div className="pointer-events-none absolute top-12 left-0 max-w-[260px] rounded-control border border-border bg-card p-3 text-xs shadow-2">
           <p className="truncate text-sm font-semibold">{ativo.linha.nome}</p>
           <p className="text-text-3">
             Tier {ativo.linha.tier}
