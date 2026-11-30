@@ -55,7 +55,7 @@ function Alvo({
   const [modo, setModo] = useState<'setores' | 'eixos'>('setores');
   const L = 900;
   const c = L / 2;
-  const R = 336;
+  const R = 320;
   const [zoom, setZoom] = useState(1);
   const svg = useRef<SVGSVGElement>(null);
   const atual = useRef({ zoom: 1, x: 0, y: 0 });
@@ -173,7 +173,7 @@ function Alvo({
               const esquerda = Math.cos(s.meio) < -0.001;
               const giro = s.meio * 180 / Math.PI + (esquerda ? 180 : 0);
               const x = c + Math.cos(s.meio) * rotuloR, y = c + Math.sin(s.meio) * rotuloR;
-              const nome = s.nome.length > 24 ? s.nome.split(/\s+/) : [s.nome];
+              const nome = s.nome.length > 18 ? s.nome.split(/\s+/) : [s.nome];
               const meio = Math.ceil(nome.length / 2);
               const linhas = nome.length > 1 ? [nome.slice(0, meio).join(' '), nome.slice(meio).join(' ')] : nome;
               return <g key={s.nome}>
