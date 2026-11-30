@@ -224,7 +224,7 @@ function Alvo({
     alvo.current = v;
     setZoom(v.zoom);
     animar();
-    svg.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'nearest' });
+    svg.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
   };
   const ativo = ancoraDica ? pontos.find(p => p.linha.contaId === ancoraDica.id && !ocultas.has(p.faixa)) : undefined;
   const mostrarDica = (id: string, x: number, y: number) => {
@@ -246,6 +246,7 @@ function Alvo({
             </button>
           ))}
         </div>
+        {zoom > 1.05 && focoVertical && <p className="min-w-0 text-xs font-medium text-text-2" aria-live="polite">Explorando: <span className="text-foreground">{focoVertical}</span></p>}
         <div className="flex items-center gap-1" aria-label="Zoom do radar">
           <button type="button" aria-label="Diminuir zoom" title="Diminuir zoom" disabled={zoom <= 1} onClick={() => mudarZoom(alvo.current.zoom / 1.25)} className="grid size-8 place-items-center rounded-control border border-border disabled:opacity-30"><Minus className="size-4" /></button>
           <button type="button" aria-label="Restaurar zoom" title="Restaurar zoom" onClick={() => mudarZoom(1)} className="vr-data inline-flex min-h-8 items-center gap-1.5 rounded-control border border-border px-2 py-1.5 text-xs"><Maximize aria-hidden className="size-3.5" />{Math.round(zoom * 100)}%</button>
@@ -378,23 +379,6 @@ function Alvo({
         </div>
       )}
       </div>
-      {resumoVertical && (
-        <section aria-label="Resumo da vertical" className="mx-auto mt-3 max-w-[900px] rounded-control border border-border bg-card p-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="text-sm font-semibold">{resumoVertical.nome}</h3>
-            <p className="vr-data text-xs text-text-3">{resumoVertical.total} contas no recorte</p>
-          </div>
-          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {resumoVertical.faixas.map(f => <div key={f.id} className="min-w-0">
-              <p className="flex items-center gap-1.5 text-xs text-text-3"><span className="size-2 shrink-0 rounded-full" style={{background:COR[f.id]}}/>{f.rotulo}</p>
-              <p className="vr-data mt-1 text-lg font-semibold">{f.n}</p>
-            </div>)}
-          </div>
-          <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
-            {resumoVertical.faixas.map(f => <span key={f.id} style={{width:`${100*f.n/resumoVertical.total}%`,background:COR[f.id]}}/>)}
-          </div>
-        </section>
-      )}
       {modo === 'setores' && pizza.setores.length > 0 && (
         <section className="mx-auto mt-4 max-w-[900px] rounded-control border border-border bg-card" aria-label="Legenda das verticais">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
@@ -412,6 +396,23 @@ function Alvo({
             ))}
           </ul>
           <p className="px-4 py-2 text-xs text-text-3">Fatias iguais. Passe o mouse para destacar uma vertical ou clique para explorar.</p>
+        </section>
+      )}
+      {resumoVertical && (
+        <section aria-label="Resumo da vertical" className="mx-auto mt-3 max-w-[900px] rounded-control border border-border bg-card p-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-sm font-semibold">{resumoVertical.nome}</h3>
+            <p className="vr-data text-xs text-text-3">{resumoVertical.total} contas no recorte</p>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {resumoVertical.faixas.map(f => <div key={f.id} className="min-w-0">
+              <p className="flex items-center gap-1.5 text-xs text-text-3"><span className="size-2 shrink-0 rounded-full" style={{background:COR[f.id]}}/>{f.rotulo}</p>
+              <p className="vr-data mt-1 text-lg font-semibold">{f.n}</p>
+            </div>)}
+          </div>
+          <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
+            {resumoVertical.faixas.map(f => <span key={f.id} style={{width:`${100*f.n/resumoVertical.total}%`,background:COR[f.id]}}/>)}
+          </div>
         </section>
       )}
       <p className="mx-auto mt-3 max-w-[900px] text-xs text-text-3">Role sobre o radar ou use + e − para aproximar. Arraste para explorar; clique na porcentagem para voltar à visão geral.</p>
