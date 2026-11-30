@@ -127,9 +127,10 @@ function Alvo({
               const r = R * 0.95;
               const rotuloR = r + 17;
               return <g key={s.nome}>
+                <title>{`${s.nome} · ${s.n} contas`}</title>
                 {pizza.setores.length > 1 && <line x1={c} y1={c} x2={c + Math.cos(s.inicio) * r} y2={c + Math.sin(s.inicio) * r} stroke="var(--vr-border-strong)" strokeWidth={0.9} strokeDasharray="3 3" />}
                 <text x={c + Math.cos(s.meio) * rotuloR} y={c + Math.sin(s.meio) * rotuloR} dominantBaseline="middle" textAnchor="middle" className="fill-text-2 text-[11px] font-semibold">
-                  <title>{s.nome} · {s.n} contas</title>{s.numero}
+                  {s.numero}
                 </text>
               </g>;
             })}
