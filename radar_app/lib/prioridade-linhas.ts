@@ -85,6 +85,7 @@ export function linhasPrioridade(
       nome: c.nome,
       outrosNomes: [c.razaoSocial].filter((x): x is string => !!x && x !== c.nome),
       setor: c.ramoTI?.nome ?? (c.segmento || null),
+      verticalMercado: c.especializacao?.nome?.trim() || null,
       uf: c.uf ?? '',
       tier: c.icp?.tier ?? c.tier ?? '',
       evidencia: forte ? { texto: forte.sinal || forte.porQueAgora || forte.rotulo, fonte: forte.fonte || null, url: /^https?:\/\//i.test(forte.url) ? forte.url : null, data: forte.data } : null,
