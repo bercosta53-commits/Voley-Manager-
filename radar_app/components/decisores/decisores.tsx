@@ -232,7 +232,7 @@ export function TelaDecisores({ base }: { base: Base }) {
                   <th scope="col" className="hidden w-[110px] px-3 py-2.5 font-medium lg:table-cell">Área</th>
                   <th scope="col" className="hidden w-[150px] px-3 py-2.5 font-medium md:table-cell">Papel no comitê</th>
                   {temNivel && <th scope="col" className="hidden w-[96px] px-3 py-2.5 font-medium md:table-cell">Nível</th>}
-                  <th scope="col" className="w-[84px] px-3 py-2.5 pr-4 text-right font-medium md:w-[96px] md:pr-5">Contato</th>
+                  <th scope="col" className="w-[120px] px-3 py-2.5 pr-4 text-right font-medium md:w-[144px] md:pr-5">Contato</th>
                 </tr>
               </thead>
               <tbody>
@@ -286,8 +286,8 @@ export function TelaDecisores({ base }: { base: Base }) {
                             </a>
                           ))}
                         {p.linkedin && (
-                          <a href={p.linkedin} target="_blank" rel="noreferrer" aria-label={`LinkedIn de ${p.nome}`} className="grid size-7 place-items-center rounded-chip text-text-3 hover:text-foreground">
-                            <ExternalLink className="size-4" strokeWidth={1.5} />
+                          <a href={p.linkedin} target="_blank" rel="noopener noreferrer" title={`Abrir LinkedIn de ${p.nome}`} aria-label={`LinkedIn de ${p.nome} (nova aba)`} className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-chip text-xs font-medium text-text-2 underline underline-offset-2 hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
+                            LinkedIn <ExternalLink className="hidden size-3.5 md:block" strokeWidth={1.5} aria-hidden="true" />
                           </a>
                         )}
                       </div>
