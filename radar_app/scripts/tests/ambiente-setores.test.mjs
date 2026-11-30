@@ -14,7 +14,7 @@ test('fatias em ordem alfabética, cobertura integral e ângulos dentro da próp
     const s = a.setores.find(s=>s.nome===(p.linha.verticalMercado || 'Sem vertical'));
     assert.ok(a.angulos.get(p.linha.contaId)>s.inicio && a.angulos.get(p.linha.contaId)<s.fim);
   }
-  assert.ok(a.setores[1].fim-a.setores[1].inicio>a.setores[0].fim-a.setores[0].inicio);
+  for (const s of a.setores) assert.ok(Math.abs(s.fim - s.inicio - 2 * Math.PI / a.setores.length) < 1e-9);
   assert.deepEqual(a.angulos,setoresDoAlvo([...pontos].reverse()).angulos);
   assert.equal(JSON.stringify(pontos),antes);
 });

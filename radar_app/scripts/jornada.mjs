@@ -333,9 +333,27 @@ try {
   const grafico = pagina.locator('svg[aria-label^="Ambiente das contas:"]');
   const qtdPontos = await grafico.locator('circle[role="button"]').count();
   conferir(await pagina.getByRole('button', { name: 'Por vertical', exact: true }).getAttribute('aria-pressed') === 'true' && qtdPontos === noAlvo, 'radar por vertical preserva todas as contas');
+  const painelDecisao = pagina.locator('section[aria-label="Decisão de abordagem"]');
+  const cardRadar = pagina.locator('section[aria-labelledby="ambiente-t"]');
+  const retRadar = await cardRadar.boundingBox(), retDecisao = await painelDecisao.boundingBox();
+  conferir(retRadar && retDecisao && retDecisao.y >= retRadar.y + retRadar.height - 1 && Math.abs(retRadar.width-retDecisao.width)<2, 'radar ocupa a largura e decisão fica abaixo');
+  conferir(await painelDecisao.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length === 2), 'decisão de abordagem em duas colunas no desktop');
+  conferir(await grafico.locator('g[aria-label="Verticais em ordem alfabética"] text').count() > 0, 'nomes das verticais no gráfico');
+  const vbInicial = await grafico.getAttribute('viewBox');
   await pagina.getByRole('button', { name: 'Aumentar zoom' }).click();
-  conferir((await pagina.getByRole('button', { name: 'Restaurar zoom' }).innerText()) === '150%' && await grafico.locator('circle[role="button"]').count() === qtdPontos, 'zoom vetorial amplia sem remover pontos');
+  await pagina.waitForFunction(() => Number(document.querySelector('svg[aria-label^="Ambiente das contas:"]').getAttribute('viewBox').split(' ')[2]) < 730);
+  conferir((await pagina.getByRole('button', { name: 'Restaurar zoom' }).innerText()) === '125%' && await grafico.locator('circle[role="button"]').count() === qtdPontos && await grafico.getAttribute('viewBox') !== vbInicial, 'zoom vetorial amplia sem remover pontos');
+  await grafico.scrollIntoViewIfNeeded();
+  const ret = await grafico.boundingBox();
+  if (ret) {
+    await pagina.mouse.move(ret.x + ret.width / 2, ret.y + Math.min(ret.height / 2, 200));
+    await pagina.mouse.wheel(0, -150);
+    await pagina.waitForFunction(() => Number(document.querySelector('svg[aria-label^="Ambiente das contas:"]').getAttribute('viewBox').split(' ')[2]) < 650);
+    conferir(true, 'zoom pela roda do mouse atualiza a câmera SVG');
+  }
   await pagina.getByRole('button', { name: 'Restaurar zoom' }).click();
+  await pagina.waitForFunction(() => Number(document.querySelector('svg[aria-label^="Ambiente das contas:"]').getAttribute('viewBox').split(' ')[2]) > 899);
+
   await pagina.getByRole('button', { name: 'Por eixos', exact: true }).click();
   conferir(await grafico.getByText('ICP forte', { exact: true }).count() === 1 && await grafico.locator('circle[role="button"]').count() === qtdPontos, 'alternar para eixos preserva pontos');
   await pagina.getByRole('button', { name: 'Por vertical', exact: true }).click();

@@ -1,7 +1,7 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Minus, Plus } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Minus, Plus, Maximize } from 'lucide-react';
 import { setoresDoAlvo } from '@/lib/ambiente-setores';
 import { ambiente, FAIXAS_AMBIENTE, LIMITE_APROXIMACAO, LIMITE_PROXIMO, type FaixaAmbiente, type PontoAmbiente } from '@/lib/ambiente';
 import { DIMENSOES, REGRAS, ROTULO_DIMENSAO, type Dimensao } from '@/lib/prioridade-config';
@@ -53,27 +53,65 @@ function Alvo({
   onSelecionar: (id: string) => void;
 }) {
   const [modo, setModo] = useState<'setores' | 'eixos'>('setores');
+  const L = 900;
+  const c = L / 2;
+  const R = 320;
   const [zoom, setZoom] = useState(1);
-  const viewport = useRef<HTMLDivElement>(null);
-  const centroZoom = useRef<{ x: number; y: number } | null>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  const atual = useRef({ zoom: 1, x: 0, y: 0 });
+  const alvo = useRef({ zoom: 1, x: 0, y: 0 });
+  const frame = useRef<number | null>(null);
   const arrasto = useRef<{ x: number; y: number; sx: number; sy: number; moveu: boolean } | null>(null);
   const suprimirClique = useRef(false);
   const pizza = useMemo(() => setoresDoAlvo(pontos), [pontos]);
-  function mudarZoom(valor: number) {
-    const el = viewport.current;
-    if (el) centroZoom.current = { x: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth, y: (el.scrollTop + el.clientHeight / 2) / el.scrollHeight };
-    setZoom(Math.max(1, Math.min(4, valor)));
-  }
-  useLayoutEffect(() => {
-    const el = viewport.current;
-    if (!el || !centroZoom.current) return;
-    el.scrollLeft = centroZoom.current.x * el.scrollWidth - el.clientWidth / 2;
-    el.scrollTop = centroZoom.current.y * el.scrollHeight - el.clientHeight / 2;
-    centroZoom.current = null;
-  }, [zoom]);
-  const L = 560;
-  const c = L / 2;
-  const R = L / 2 - 34;
+
+  // Atualiza somente a câmera vetorial, sem recalcular os pontos ou o layout da página por frame.
+  const desenhar = useCallback((v: { zoom: number; x: number; y: number }) => {
+    atual.current = v;
+    svg.current?.setAttribute('viewBox', `${v.x} ${v.y} ${L / v.zoom} ${L / v.zoom}`);
+  }, [L]);
+  const animar = useCallback(() => {
+    if (frame.current !== null) return;
+    const reduz = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function passo() {
+      const a = atual.current, b = alvo.current;
+      const pronto = reduz || (Math.abs(a.zoom - b.zoom) < 0.002 && Math.hypot(a.x - b.x, a.y - b.y) < 0.2);
+      desenhar(pronto ? { ...b } : { zoom: a.zoom + (b.zoom - a.zoom) * 0.22, x: a.x + (b.x - a.x) * 0.22, y: a.y + (b.y - a.y) * 0.22 });
+      frame.current = pronto ? null : requestAnimationFrame(passo);
+    }
+    frame.current = requestAnimationFrame(passo);
+  }, [desenhar]);
+  const mudarZoom = useCallback((valor: number, px = 0.5, py = 0.5) => {
+    const a = alvo.current;
+    const z = Math.max(1, Math.min(4, valor));
+    const lado = L / z, max = L - lado;
+    alvo.current = {
+      zoom: z,
+      x: Math.max(0, Math.min(max, a.x + px * (L / a.zoom - lado))),
+      y: Math.max(0, Math.min(max, a.y + py * (L / a.zoom - lado))),
+    };
+    setZoom(z);
+    animar();
+  }, [L, animar]);
+  useEffect(() => {
+    const el = svg.current;
+    if (!el) return;
+    const roda = (e: WheelEvent) => {
+      const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 300 : 1);
+      const z = alvo.current.zoom;
+      // No limite, devolve a rolagem à página; pinça do trackpad permanece no gráfico.
+      if (!e.ctrlKey && ((z <= 1 && delta > 0) || (z >= 4 && delta < 0))) return;
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height) mudarZoom(z * Math.exp(-delta * 0.002), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+    };
+    el.addEventListener('wheel', roda, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', roda);
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+      frame.current = null;
+    };
+  }, [mudarZoom]);
   const ativo = pontos.find(p => p.linha.contaId === destaque);
   // os maiores por cima: distante primeiro, centro por último
   const ordem: FaixaAmbiente[] = ['distante', 'aproximacao', 'proximo', 'centro'];
@@ -89,35 +127,41 @@ function Alvo({
           ))}
         </div>
         <div className="flex items-center gap-1" aria-label="Zoom do radar">
-          <button type="button" aria-label="Diminuir zoom" title="Diminuir zoom" disabled={zoom <= 1} onClick={() => mudarZoom(zoom - 0.5)} className="grid size-8 place-items-center rounded-control border border-border disabled:opacity-30"><Minus className="size-4" /></button>
-          <button type="button" aria-label="Restaurar zoom" title="Restaurar zoom" onClick={() => mudarZoom(1)} className="vr-data min-w-12 rounded-control border border-border px-2 py-1.5 text-xs">{Math.round(zoom * 100)}%</button>
-          <button type="button" aria-label="Aumentar zoom" title="Aumentar zoom" disabled={zoom >= 4} onClick={() => mudarZoom(zoom + 0.5)} className="grid size-8 place-items-center rounded-control border border-border disabled:opacity-30"><Plus className="size-4" /></button>
+          <button type="button" aria-label="Diminuir zoom" title="Diminuir zoom" disabled={zoom <= 1} onClick={() => mudarZoom(alvo.current.zoom / 1.25)} className="grid size-8 place-items-center rounded-control border border-border disabled:opacity-30"><Minus className="size-4" /></button>
+          <button type="button" aria-label="Restaurar zoom" title="Restaurar zoom" onClick={() => mudarZoom(1)} className="vr-data inline-flex min-h-8 items-center gap-1.5 rounded-control border border-border px-2 py-1.5 text-xs"><Maximize aria-hidden className="size-3.5" />{Math.round(zoom * 100)}%</button>
+          <button type="button" aria-label="Aumentar zoom" title="Aumentar zoom" disabled={zoom >= 4} onClick={() => mudarZoom(alvo.current.zoom * 1.25)} className="grid size-8 place-items-center rounded-control border border-border disabled:opacity-30"><Plus className="size-4" /></button>
         </div>
       </div>
-      <div ref={viewport}
-        className={cn('mx-auto aspect-square w-full max-w-[560px] overflow-auto rounded-control', zoom > 1 && 'cursor-grab active:cursor-grabbing')}
+      <div className="relative mx-auto w-full max-w-[900px] overflow-hidden rounded-control">
+      <svg ref={svg} viewBox={`0 0 ${L} ${L}`}
+        className={cn('block aspect-square w-full select-none', zoom > 1 ? 'cursor-grab active:cursor-grabbing touch-none' : 'touch-pan-y')}
         onPointerDown={e => {
           suprimirClique.current = false;
-          if (zoom <= 1 || e.pointerType !== 'mouse' || e.button !== 0) return;
-          const el = e.currentTarget;
-          arrasto.current = { x: e.clientX, y: e.clientY, sx: el.scrollLeft, sy: el.scrollTop, moveu: false };
+          if (alvo.current.zoom <= 1 || e.button !== 0) return;
+          if (frame.current !== null) cancelAnimationFrame(frame.current);
+          frame.current = null;
+          alvo.current = { ...atual.current };
+          arrasto.current = { x: e.clientX, y: e.clientY, sx: atual.current.x, sy: atual.current.y, moveu: false };
         }}
         onPointerMove={e => {
           const a = arrasto.current;
           if (!a || !e.buttons) return;
           const dx = e.clientX - a.x, dy = e.clientY - a.y;
           if (!a.moveu && Math.hypot(dx, dy) < 5) return;
+          if (!a.moveu) e.currentTarget.setPointerCapture(e.pointerId);
           a.moveu = true;
           suprimirClique.current = true;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          e.currentTarget.scrollLeft = a.sx - dx;
-          e.currentTarget.scrollTop = a.sy - dy;
+          const r = e.currentTarget.getBoundingClientRect();
+          const z = atual.current.zoom, lado = L / z, max = L - lado;
+          if (!r.width || !r.height) return;
+          const v = { zoom: z, x: Math.max(0, Math.min(max, a.sx - dx * lado / r.width)), y: Math.max(0, Math.min(max, a.sy - dy * lado / r.height)) };
+          alvo.current = v;
+          desenhar(v);
         }}
-        onPointerUp={() => { arrasto.current = null; }}
-        onPointerCancel={() => { arrasto.current = null; suprimirClique.current = false; }}
+        onPointerUp={() => { arrasto.current = null; setZoom(alvo.current.zoom); }}
+        onPointerCancel={() => { arrasto.current = null; suprimirClique.current = false; setZoom(alvo.current.zoom); }}
         onPointerLeave={() => { if (!arrasto.current?.moveu) arrasto.current = null; }}
-        onClickCapture={e => { if (suprimirClique.current) { e.stopPropagation(); suprimirClique.current = false; } }}>
-      <svg viewBox={`0 0 ${L} ${L}`} style={{ width: `${zoom * 100}%`, maxWidth: 'none' }} className="block h-auto select-none" role="img" aria-label={`Ambiente das contas: ${FAIXAS_AMBIENTE.map(f => `${f.rotulo} ${pontos.filter(p => p.faixa === f.id).length}`).join(', ')}`}>
+        onClickCapture={e => { if (suprimirClique.current) { e.stopPropagation(); suprimirClique.current = false; } }} role="img" aria-label={`Ambiente das contas: ${FAIXAS_AMBIENTE.map(f => `${f.rotulo} ${pontos.filter(p => p.faixa === f.id).length}`).join(', ')}`}>
         {[...ordem].map(f => (
           <circle key={f} cx={c} cy={c} r={R * RAIO_FAIXA[f]} fill={FUNDO[f]} stroke="var(--vr-border)" strokeWidth={1} />
         ))}
@@ -125,12 +169,18 @@ function Alvo({
           <g aria-label="Verticais em ordem alfabética">
             {pizza.setores.map(s => {
               const r = R * 0.95;
-              const rotuloR = r + 17;
+              const rotuloR = r + 15;
+              const esquerda = Math.cos(s.meio) < -0.001;
+              const giro = s.meio * 180 / Math.PI + (esquerda ? 180 : 0);
+              const x = c + Math.cos(s.meio) * rotuloR, y = c + Math.sin(s.meio) * rotuloR;
+              const nome = s.nome.length > 18 ? s.nome.split(/\s+/) : [s.nome];
+              const meio = Math.ceil(nome.length / 2);
+              const linhas = nome.length > 1 ? [nome.slice(0, meio).join(' '), nome.slice(meio).join(' ')] : nome;
               return <g key={s.nome}>
                 <title>{`${s.nome} · ${s.n} contas`}</title>
-                {pizza.setores.length > 1 && <line x1={c} y1={c} x2={c + Math.cos(s.inicio) * r} y2={c + Math.sin(s.inicio) * r} stroke="var(--vr-border-strong)" strokeWidth={0.9} strokeDasharray="3 3" />}
-                <text x={c + Math.cos(s.meio) * rotuloR} y={c + Math.sin(s.meio) * rotuloR} dominantBaseline="middle" textAnchor="middle" className="fill-text-2 text-[11px] font-semibold">
-                  {s.numero}
+                {pizza.setores.length > 1 && <line x1={c} y1={c} x2={c + Math.cos(s.inicio) * r} y2={c + Math.sin(s.inicio) * r} stroke="var(--vr-border-strong)" strokeWidth={1} strokeOpacity={0.8} />}
+                <text transform={`translate(${x} ${y}) rotate(${giro})`} dominantBaseline="middle" textAnchor={esquerda ? 'end' : 'start'} className="fill-text-2 font-medium" fontSize={14}>
+                  {linhas.map((linha, i) => <tspan key={i} x={0} dy={i === 0 ? (linhas.length > 1 ? -8 : 0) : 16}>{linha}</tspan>)}
                 </text>
               </g>;
             })}
@@ -193,15 +243,15 @@ function Alvo({
       </svg>
       </div>
       {modo === 'setores' && (
-        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs sm:grid-cols-3" aria-label="Legenda das verticais">
+        <div className="mx-auto mt-3 grid max-w-[900px] grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-4 lg:grid-cols-5" aria-label="Legenda das verticais">
           {pizza.setores.map(s => <div key={s.nome} className="flex min-w-0 items-baseline gap-1.5" title={s.nome}>
-            <span className="vr-data shrink-0 text-text-3">{s.numero}.</span>
+            
             <span className="min-w-0 break-words text-text-2">{s.nome}</span>
             <span className="vr-data ml-auto shrink-0 text-text-3">{s.n}</span>
           </div>)}
         </div>
       )}
-      <p className="mt-2 text-xs text-text-3">Use + e − para ampliar. Com zoom, arraste ou deslize para explorar.</p>
+      <p className="mt-2 text-xs text-text-3">Role sobre o radar ou use + e − para aproximar. Arraste para explorar; clique na porcentagem para voltar à visão geral.</p>
       {/* cartão da conta em foco (passar o mouse no ponto ou na lista) */}
       {ativo && (
         <div className="pointer-events-none absolute top-12 left-0 max-w-[260px] rounded-control border border-border bg-card p-3 text-xs shadow-2">
@@ -318,15 +368,15 @@ export function AmbienteDecisao({ linhas, onSelecionar }: { linhas: LinhaPriorid
   };
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-      <section className="vr-card p-5" aria-labelledby="ambiente-t">
+    <div className="grid min-w-0 gap-5">
+      <section className="vr-card min-w-0 p-4 md:p-6" aria-labelledby="ambiente-t">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 id="ambiente-t" className="text-lg font-semibold tracking-tight">
               Ambiente das contas
             </h2>
             <p className="mt-0.5 max-w-xl text-xs text-text-3">
-              Centro = sweet spot. Por vertical, cada fatia agrupa empresas da mesma especialização; por eixos, o lado mostra a força da conta. A distância ao centro continua mostrando os pontos de nota que faltam. Ponto vazado: uma dimensão ainda sem avaliação. Tamanho = Tier.
+              Centro = sweet spot. Por vertical, cada fatia tem a mesma área e agrupa empresas da mesma especialização; por eixos, o lado mostra a força da conta. A distância ao centro continua mostrando os pontos de nota que faltam. Ponto vazado: uma dimensão ainda sem avaliação. Tamanho = Tier.
             </p>
           </div>
         </div>
@@ -358,11 +408,12 @@ export function AmbienteDecisao({ linhas, onSelecionar }: { linhas: LinhaPriorid
         </p>
       </section>
 
-      <section className="vr-card flex flex-col gap-6 p-5" aria-label="Decisão de abordagem">
-        <div>
+      <section className="vr-card grid min-w-0 gap-6 p-4 md:grid-cols-2 md:p-6" aria-label="Decisão de abordagem">
+        <div className="md:col-span-2">
           <h2 className="text-lg font-semibold tracking-tight">Decisão de abordagem</h2>
           <p className="mt-0.5 text-xs text-text-3">O que o cruzamento de ICP, sinais, clima e aquisição digital indica fazer com cada conta.</p>
         </div>
+        <div className="flex min-w-0 flex-col gap-6">
         <Lista
           titulo="Abordar agora"
           ajuda="No sweet spot ou a menos de 1,5 ponto, com as quatro dimensões avaliadas"
@@ -390,6 +441,8 @@ export function AmbienteDecisao({ linhas, onSelecionar }: { linhas: LinhaPriorid
           onSelecionar={onSelecionar}
           limite={4}
         />
+        </div>
+        <div className="flex min-w-0 flex-col gap-6 md:border-l md:border-border md:pl-6">
         <Lista
           titulo="Acompanhar o gatilho"
           ajuda="Bom encaixe (ICP no mínimo), mas sem sinal forte: monitorar e abordar quando surgir o gatilho"
@@ -423,6 +476,7 @@ export function AmbienteDecisao({ linhas, onSelecionar }: { linhas: LinhaPriorid
             </ul>
           </section>
         )}
+        </div>
       </section>
     </div>
   );
