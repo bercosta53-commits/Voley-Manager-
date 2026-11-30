@@ -1,7 +1,7 @@
 import type { PontoAmbiente } from './ambiente';
 import { hash01 } from './proximidade';
 
-/** Fatias em ordem alfabética, com espaço mínimo para identificar verticais pequenas.
+/** Fatias em ordem alfabética, com área angular igual para todas as verticais.
  * O ângulo vira categoria; o raio e a faixa continuam sendo os do motor original. */
 export function setoresDoAlvo(pontos: PontoAmbiente[]) {
   const grupos = new Map<string, PontoAmbiente[]>();
@@ -12,12 +12,10 @@ export function setoresDoAlvo(pontos: PontoAmbiente[]) {
     grupos.set(nome, grupo);
   }
   const ordenados = [...grupos.entries()].sort(([a], [b]) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
-  const minimo = Math.min(Math.PI / 24, Math.PI / Math.max(1, ordenados.length));
-  const restante = 2 * Math.PI - minimo * ordenados.length;
+  const largura = 2 * Math.PI / Math.max(1, ordenados.length);
   let inicio = -Math.PI / 2;
   const angulos = new Map<string, number>();
   const setores = ordenados.map(([nome, ps], i) => {
-    const largura = minimo + restante * ps.length / Math.max(1, pontos.length);
     const fim = inicio + largura;
     // Distribuição angular determinística por ID. Não modifica a distância ao centro.
     const margem = Math.min(largura * 0.16, 0.035);
