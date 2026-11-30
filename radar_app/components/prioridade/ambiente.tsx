@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Losango } from './losango';
 import { ArrowRight, Minus, Plus, Maximize } from 'lucide-react';
 import { setoresDoAlvo } from '@/lib/ambiente-setores';
 import { ambiente, FAIXAS_AMBIENTE, LIMITE_APROXIMACAO, LIMITE_PROXIMO, type FaixaAmbiente, type PontoAmbiente } from '@/lib/ambiente';
@@ -39,6 +41,57 @@ const nota = (l: LinhaPrioridade, d: Dimensao) => {
   return x.nota !== null && x.entraNoCalculo ? x.nota : null;
 };
 
+type AncoraDica = { id: string; x: number; y: number };
+
+function DicaDoAlvo({ ponto, ancora }: { ponto: PontoAmbiente; ancora: AncoraDica }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const resumo = resumoDaLinha(ponto.linha);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const posicionar = () => {
+      const { width, height } = el.getBoundingClientRect();
+      const margem = 12, distancia = 16;
+      const w = window.innerWidth, h = window.innerHeight;
+      const esquerda = ancora.x + distancia + width > w - margem;
+      const left = Math.max(margem, Math.min(w - width - margem, esquerda ? ancora.x - width - distancia : ancora.x + distancia));
+      const top = Math.max(margem, Math.min(h - height - margem, ancora.y + distancia));
+      setPos({ left, top });
+    };
+    posicionar();
+    window.addEventListener('resize', posicionar);
+    return () => window.removeEventListener('resize', posicionar);
+  }, [ancora, ponto]);
+  return createPortal(
+    <div ref={ref} role="tooltip" aria-label={`Resumo de ${ponto.linha.nome}`}
+      className="pointer-events-none fixed z-[80] w-[340px] max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-hidden rounded-card border border-border bg-card p-4 text-left shadow-3"
+      style={{ left: pos?.left ?? 12, top: pos?.top ?? 12, visibility: pos ? 'visible' : 'hidden' }}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold leading-snug text-foreground">{resumo.nome}</p>
+          <p className="mt-1 text-xs text-text-3">{[ponto.linha.verticalMercado, resumo.contexto].filter(Boolean).join(' · ')}</p>
+        </div>
+        <span className="vr-data shrink-0 rounded-chip border border-border px-2 py-1 text-xs font-semibold">{resumo.numeros?.[0]?.valor}</span>
+      </div>
+      <div className="mt-2 flex items-center gap-1.5 text-xs font-medium">
+        <span aria-hidden className="size-2.5 rounded-full" style={{ background: COR[ponto.faixa] }} />
+        {FAIXAS_AMBIENTE.find(f => f.id === ponto.faixa)?.rotulo}
+        {ponto.faixa !== 'centro' && <span className="text-text-3">· faltam {fmt(ponto.falta)} pt</span>}
+      </div>
+      <div className="mt-2">
+        <Losango dims={ponto.linha.visao.dimensoes} tamanho={220} compacto />
+      </div>
+      {resumo.fato?.texto && <div className="mt-3 border-t border-border pt-2">
+        <p className="text-xs font-medium text-text-3">Evidência comercial{resumo.fato.data ? ` · ${resumo.fato.data}` : ''}</p>
+        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-text-2">{resumo.fato.texto}</p>
+      </div>}
+      {ponto.lacuna && <p className="mt-2 text-xs text-text-2">Principal lacuna: <strong>{CURTO[ponto.lacuna]}</strong></p>}
+      <p className="mt-2 text-xs text-text-3">Clique no ponto para abrir a conta.</p>
+    </div>, document.body,
+  );
+}
+
 function Alvo({
   pontos,
   ocultas,
@@ -57,6 +110,7 @@ function Alvo({
   const c = L / 2;
   const R = 320;
   const [zoom, setZoom] = useState(1);
+  const [ancoraDica, setAncoraDica] = useState<AncoraDica | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const atual = useRef({ zoom: 1, x: 0, y: 0 });
   const alvo = useRef({ zoom: 1, x: 0, y: 0 });
@@ -90,6 +144,7 @@ function Alvo({
       x: Math.max(0, Math.min(max, a.x + px * (L / a.zoom - lado))),
       y: Math.max(0, Math.min(max, a.y + py * (L / a.zoom - lado))),
     };
+    setAncoraDica(null);
     setZoom(z);
     animar();
   }, [L, animar]);
@@ -112,7 +167,13 @@ function Alvo({
       frame.current = null;
     };
   }, [mudarZoom]);
-  const ativo = pontos.find(p => p.linha.contaId === destaque);
+  const ativo = ancoraDica ? pontos.find(p => p.linha.contaId === ancoraDica.id && !ocultas.has(p.faixa)) : undefined;
+  const mostrarDica = (id: string, x: number, y: number) => {
+    if (arrasto.current?.moveu || frame.current !== null) return;
+    setAncoraDica({ id, x, y });
+    onDestaque(id);
+  };
+  const fecharDica = () => { setAncoraDica(null); onDestaque(null); };
   // os maiores por cima: distante primeiro, centro por último
   const ordem: FaixaAmbiente[] = ['distante', 'aproximacao', 'proximo', 'centro'];
   const visiveis = pontos.filter(p => !ocultas.has(p.faixa)).sort((a, b) => ordem.indexOf(a.faixa) - ordem.indexOf(b.faixa));
@@ -137,6 +198,7 @@ function Alvo({
         className={cn('block aspect-square w-full select-none', zoom > 1 ? 'cursor-grab active:cursor-grabbing touch-none' : 'touch-pan-y')}
         onPointerDown={e => {
           suprimirClique.current = false;
+          fecharDica();
           if (alvo.current.zoom <= 1 || e.button !== 0) return;
           if (frame.current !== null) cancelAnimationFrame(frame.current);
           frame.current = null;
@@ -160,7 +222,7 @@ function Alvo({
         }}
         onPointerUp={() => { arrasto.current = null; setZoom(alvo.current.zoom); }}
         onPointerCancel={() => { arrasto.current = null; suprimirClique.current = false; setZoom(alvo.current.zoom); }}
-        onPointerLeave={() => { if (!arrasto.current?.moveu) arrasto.current = null; }}
+        onPointerLeave={() => { if (!arrasto.current?.moveu) arrasto.current = null; fecharDica(); }}
         onClickCapture={e => { if (suprimirClique.current) { e.stopPropagation(); suprimirClique.current = false; } }} role="img" aria-label={`Ambiente das contas: ${FAIXAS_AMBIENTE.map(f => `${f.rotulo} ${pontos.filter(p => p.faixa === f.id).length}`).join(', ')}`}>
         {[...ordem].map(f => (
           <circle key={f} cx={c} cy={c} r={R * RAIO_FAIXA[f]} fill={FUNDO[f]} stroke="var(--vr-border)" strokeWidth={1} />
@@ -226,48 +288,40 @@ function Alvo({
               strokeWidth={p.aInvestigar ? 2 : on ? 2 : 1}
               opacity={destaque && !on ? 0.45 : 1}
               className="cursor-pointer"
-              onMouseEnter={() => onDestaque(p.linha.contaId)}
-              onMouseLeave={() => onDestaque(null)}
-              onClick={() => onSelecionar(p.linha.contaId)}
+              onMouseEnter={e => mostrarDica(p.linha.contaId, e.clientX, e.clientY)}
+              onMouseMove={e => mostrarDica(p.linha.contaId, e.clientX, e.clientY)}
+              onMouseLeave={fecharDica}
+              onClick={() => { fecharDica(); onSelecionar(p.linha.contaId); }}
               tabIndex={0}
               role="button"
               aria-label={p.linha.nome}
-              onFocus={() => onDestaque(p.linha.contaId)}
-              onBlur={() => onDestaque(null)}
-              onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelecionar(p.linha.contaId); } }}
-            >
-              <title>{`${p.linha.nome} · Tier ${p.linha.tier} · ${p.faixa === 'centro' ? 'no sweet spot' : `faltam ${fmt(p.falta)} pt`}`}</title>
-            </circle>
+              onFocus={e => { const r = e.currentTarget.getBoundingClientRect(); mostrarDica(p.linha.contaId, r.right, r.top + r.height / 2); }}
+              onBlur={fecharDica}
+              onKeyDown={e => { if (e.key === "Escape") fecharDica(); if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fecharDica(); onSelecionar(p.linha.contaId); } }}
+            />
           );
         })}
       </svg>
       </div>
-      {modo === 'setores' && (
-        <div className="mx-auto mt-3 grid max-w-[900px] grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-4 lg:grid-cols-5" aria-label="Legenda das verticais">
-          {pizza.setores.map(s => <div key={s.nome} className="flex min-w-0 items-baseline gap-1.5" title={s.nome}>
-            
-            <span className="min-w-0 break-words text-text-2">{s.nome}</span>
-            <span className="vr-data ml-auto shrink-0 text-text-3">{s.n}</span>
-          </div>)}
-        </div>
+      {modo === 'setores' && pizza.setores.length > 0 && (
+        <section className="mx-auto mt-4 max-w-[900px] rounded-control border border-border bg-card" aria-label="Legenda das verticais">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+            <h3 className="text-sm font-semibold">Verticais de mercado</h3>
+            <p className="vr-data text-xs text-text-3">{pizza.setores.length} verticais · {pontos.length} contas</p>
+          </div>
+          <ul className="grid grid-cols-1 gap-px bg-[var(--vr-border)] sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {pizza.setores.map(s => (
+              <li key={s.nome} className="flex min-w-0 items-center justify-between gap-3 bg-card px-4 py-2.5">
+                <span className="min-w-0 text-xs font-medium leading-snug text-text-2">{s.nome}</span>
+                <span className="vr-data min-w-8 shrink-0 rounded-chip bg-secondary px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums text-foreground">{s.n}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="px-4 py-2 text-xs text-text-3">Todas as fatias têm a mesma área. Os números indicam contas por vertical.</p>
+        </section>
       )}
-      <p className="mt-2 text-xs text-text-3">Role sobre o radar ou use + e − para aproximar. Arraste para explorar; clique na porcentagem para voltar à visão geral.</p>
-      {/* cartão da conta em foco (passar o mouse no ponto ou na lista) */}
-      {ativo && (
-        <div className="pointer-events-none absolute top-12 left-0 max-w-[260px] rounded-control border border-border bg-card p-3 text-xs shadow-2">
-          <p className="truncate text-sm font-semibold">{ativo.linha.nome}</p>
-          <p className="text-text-3">
-            Tier {ativo.linha.tier}
-            {ativo.linha.setor ? ` · ${ativo.linha.setor}` : ''}
-          </p>
-          <p className="mt-1.5 vr-data text-text-2">
-            {DIMENSOES.map(d => `${CURTO[d]} ${nota(ativo.linha, d) !== null ? fmt(nota(ativo.linha, d)!) : '—'}`).join(' · ')}
-          </p>
-          <p className="mt-1 font-medium">
-            {ativo.forca ? `Força: ${CURTO[ativo.forca]} · ` : ''}{ativo.faixa === 'centro' ? 'no sweet spot' : `faltam ${fmt(ativo.falta)} pt${ativo.lacuna ? ` (${CURTO[ativo.lacuna]})` : ''}`}
-          </p>
-        </div>
-      )}
+      <p className="mx-auto mt-3 max-w-[900px] text-xs text-text-3">Role sobre o radar ou use + e − para aproximar. Arraste para explorar; clique na porcentagem para voltar à visão geral.</p>
+      {ativo && ancoraDica && <DicaDoAlvo ponto={ativo} ancora={ancoraDica} />}
     </div>
   );
 }
