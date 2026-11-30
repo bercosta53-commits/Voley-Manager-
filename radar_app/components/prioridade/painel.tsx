@@ -177,7 +177,7 @@ export function PainelConta({ linha, onFechar }: { linha: LinhaPrioridade; onFec
       aria-labelledby="painel-conta-titulo"
       className="fixed inset-0 z-40 overflow-y-auto bg-background p-5 md:inset-y-0 md:right-0 md:left-auto md:w-[440px] md:border-l md:border-border md:shadow-3"
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex items-start justify-between gap-3 border-b border-border bg-background px-5 py-4">
         <div className="min-w-0">
           <h2 id="painel-conta-titulo" className="font-display text-xl font-semibold tracking-tight">
             {linha.nome}
