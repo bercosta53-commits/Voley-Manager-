@@ -3,10 +3,14 @@ import { hash01 } from './proximidade';
 
 /** Fatias em ordem alfabética, com área angular igual para todas as verticais.
  * O ângulo vira categoria; o raio e a faixa continuam sendo os do motor original. */
-export function setoresDoAlvo(pontos: PontoAmbiente[]) {
+export function grupoDoPonto(p: PontoAmbiente, modo: 'cluster' | 'mercado' = 'cluster') {
+  return (modo === 'cluster' ? p.linha.clusterEstrategico?.nome : null) || p.linha.verticalMercado?.trim() || 'Sem vertical';
+}
+
+export function setoresDoAlvo(pontos: PontoAmbiente[], modo: 'cluster' | 'mercado' = 'cluster') {
   const grupos = new Map<string, PontoAmbiente[]>();
   for (const p of pontos) {
-    const nome = p.linha.verticalMercado?.trim() || 'Sem vertical';
+    const nome = grupoDoPonto(p, modo);
     const grupo = grupos.get(nome) ?? [];
     grupo.push(p);
     grupos.set(nome, grupo);

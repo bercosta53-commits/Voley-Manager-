@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom';
 import { Losango } from './losango';
 import { ArrowRight, Minus, Plus, Maximize } from 'lucide-react';
-import { setoresDoAlvo } from '@/lib/ambiente-setores';
+import { grupoDoPonto, setoresDoAlvo } from '@/lib/ambiente-setores';
 import { cameraDaVertical, rotulosVisiveis, verticalNoCentro, type CameraRadar } from '@/lib/ambiente-navegacao';
 import { ambiente, FAIXAS_AMBIENTE, LIMITE_APROXIMACAO, LIMITE_PROXIMO, type FaixaAmbiente, type PontoAmbiente } from '@/lib/ambiente';
 import { DIMENSOES, REGRAS, ROTULO_DIMENSAO, type Dimensao } from '@/lib/prioridade-config';
@@ -75,6 +75,7 @@ function DicaDoAlvo({ ponto, ancora }: { ponto: PontoAmbiente; ancora: AncoraDic
         </div>
         <span className="vr-data shrink-0 rounded-chip border border-border px-2 py-1 text-xs font-semibold">{resumo.numeros?.[0]?.valor}</span>
       </div>
+      {ponto.linha.clusterEstrategico && <p className="mt-1 text-xs text-text-2">Cluster: <strong>{ponto.linha.clusterEstrategico.nome}</strong> · {ponto.linha.clusterEstrategico.origem === 'mercado' ? 'mercado registrado' : ponto.linha.clusterEstrategico.origem === 'revisao' ? 'site institucional' : 'ramo tecnológico'}{ponto.linha.clusterEstrategico.revisar ? ' · revisar especialização' : ''}</p>}
       <div className="mt-2 flex items-center gap-1.5 text-xs font-medium">
         <span aria-hidden className="size-2.5 rounded-full" style={{ background: COR[ponto.faixa] }} />
         {FAIXAS_AMBIENTE.find(f => f.id === ponto.faixa)?.rotulo}
@@ -106,7 +107,7 @@ function Alvo({
   onDestaque: (id: string | null) => void;
   onSelecionar: (id: string) => void;
 }) {
-  const [modo, setModo] = useState<'setores' | 'eixos'>('setores');
+  const [modo, setModo] = useState<'cluster' | 'mercado' | 'eixos'>('cluster');
   const L = 900;
   const c = L / 2;
   const R = 320;
@@ -117,7 +118,7 @@ function Alvo({
   const overlay = useRef<HTMLDivElement>(null);
   const miniJanela = useRef<SVGRectElement>(null);
   const atualizarOverlay = useRef<(v: CameraRadar) => void>(() => {});
-  const nomeVertical = (p: PontoAmbiente) => p.linha.verticalMercado?.trim() || 'Sem vertical';
+  const nomeVertical = (p: PontoAmbiente) => grupoDoPonto(p, modo === 'mercado' ? 'mercado' : 'cluster');
   const [ancoraDica, setAncoraDica] = useState<AncoraDica | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const atual = useRef({ zoom: 1, x: 0, y: 0 });
@@ -125,23 +126,23 @@ function Alvo({
   const frame = useRef<number | null>(null);
   const arrasto = useRef<{ x: number; y: number; sx: number; sy: number; moveu: boolean } | null>(null);
   const suprimirClique = useRef(false);
-  const pizza = useMemo(() => setoresDoAlvo(pontos), [pontos]);
+  const pizza = useMemo(() => setoresDoAlvo(pontos, modo === 'mercado' ? 'mercado' : 'cluster'), [pontos, modo]);
   const selecionada = pizza.setores.find(s => s.nome === verticalSelecionada)?.nome ?? null;
   const hoverConta = pontos.find(p => p.linha.contaId === destaque);
-  const focoVertical = modo === 'setores' ? (verticalHover ?? selecionada ?? (hoverConta ? nomeVertical(hoverConta) : null) ?? verticalCamera) : null;
-  const realceVertical = modo === 'setores' ? (verticalHover ?? selecionada) : null;
+  const focoVertical = modo !== 'eixos' ? (verticalHover ?? selecionada ?? (hoverConta ? nomeVertical(hoverConta) : null) ?? verticalCamera) : null;
+  const realceVertical = modo !== 'eixos' ? (verticalHover ?? selecionada) : null;
   const resumoVertical = useMemo(() => {
     if (!focoVertical) return null;
-    const ps = pontos.filter(p => (p.linha.verticalMercado?.trim() || 'Sem vertical') === focoVertical);
+    const ps = pontos.filter(p => grupoDoPonto(p, modo === 'mercado' ? 'mercado' : 'cluster') === focoVertical);
     if (!ps.length) return null;
     return { nome: focoVertical, total: ps.length, faixas: FAIXAS_AMBIENTE.map(f => ({ ...f, n: ps.filter(p => p.faixa === f.id).length })) };
-  }, [pontos, focoVertical]);
+  }, [pontos, focoVertical, modo]);
   useLayoutEffect(() => {
     atualizarOverlay.current = v => {
       const el = overlay.current;
       if (!el) return;
       const largura = el.clientWidth;
-      const labels = modo === 'setores' ? rotulosVisiveis(pizza.setores, v, largura, selecionada) : [];
+      const labels = modo !== 'eixos' ? rotulosVisiveis(pizza.setores, v, largura, selecionada) : [];
       const mapa = new Map(labels.map(l => [l.nome, l]));
       for (const node of el.querySelectorAll<HTMLElement>('[data-vertical-label]')) {
         const l = mapa.get(node.dataset.verticalLabel ?? '');
@@ -154,7 +155,7 @@ function Alvo({
         miniJanela.current.setAttribute('width', String(L/v.zoom));
         miniJanela.current.setAttribute('height', String(L/v.zoom));
       }
-      const contexto = modo === 'setores' && v.zoom > 1.05 ? verticalNoCentro(pizza.setores, v) : null;
+      const contexto = modo !== 'eixos' && v.zoom > 1.05 ? verticalNoCentro(pizza.setores, v) : null;
       setVerticalCamera(prev => prev === contexto ? prev : contexto);
     };
     atualizarOverlay.current(atual.current);
@@ -240,9 +241,9 @@ function Alvo({
     <div className="relative">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex rounded-control border border-border p-0.5" aria-label="Organização do gráfico">
-          {(['setores', 'eixos'] as const).map(m => (
+          {(['cluster', 'mercado', 'eixos'] as const).map(m => (
             <button key={m} type="button" aria-pressed={modo === m} onClick={() => { setModo(m); setVerticalSelecionada(null); setVerticalHover(null); mudarZoom(1); }} className={cn('rounded-chip px-2 py-1 text-xs font-medium', modo === m ? 'bg-secondary text-foreground' : 'text-text-3 hover:text-foreground')}>
-              {m === 'setores' ? 'Por vertical' : 'Por eixos'}
+              {m === 'cluster' ? 'Por cluster' : m === 'mercado' ? 'Por mercado' : 'Por eixos'}
             </button>
           ))}
         </div>
@@ -287,7 +288,7 @@ function Alvo({
         {[...ordem].map(f => (
           <circle key={f} cx={c} cy={c} r={R * RAIO_FAIXA[f]} fill={FUNDO[f]} stroke="var(--vr-border)" strokeWidth={1} />
         ))}
-        {modo === 'setores' ? (
+        {modo !== 'eixos' ? (
           <g aria-label="Verticais em ordem alfabética">
             {pizza.setores.map(s => {
               const r = R * 0.95;
@@ -332,7 +333,7 @@ function Alvo({
         </text>
 
         {visiveis.map(p => {
-          const angulo = modo === 'setores' ? (pizza.angulos.get(p.linha.contaId) ?? p.angulo) : p.angulo;
+          const angulo = modo !== 'eixos' ? (pizza.angulos.get(p.linha.contaId) ?? p.angulo) : p.angulo;
           const x = c + Math.cos(angulo) * p.raio * R;
           const y = c + Math.sin(angulo) * p.raio * R;
           const r = TAMANHO_TIER(p.linha.tier);
@@ -363,7 +364,7 @@ function Alvo({
         })}
       </svg>
       <div ref={overlay} className="pointer-events-none absolute inset-0" aria-hidden="true">
-        {modo === 'setores' && pizza.setores.map(s => <span key={s.nome} data-vertical-label={s.nome}
+        {modo !== 'eixos' && pizza.setores.map(s => <span key={s.nome} data-vertical-label={s.nome}
           className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-chip border border-border bg-card/95 px-2 py-1 text-xs font-semibold text-foreground shadow-1"
           style={{ display: 'none' }}>{s.nome}</span>)}
       </div>
@@ -372,18 +373,18 @@ function Alvo({
           <p className="mb-1 px-1 text-xs font-medium text-text-3">Visão geral</p>
           <svg viewBox={`0 0 ${L} ${L}`} className="block w-full" role="img" aria-label="Região ampliada no radar">
             {[...ordem].map(f => <circle key={f} cx={c} cy={c} r={R*RAIO_FAIXA[f]} fill={FUNDO[f]} stroke="var(--vr-border-strong)" strokeWidth={5}/>)}
-            {modo === 'setores' && pizza.setores.map(s => <line key={s.nome} x1={c} y1={c} x2={c+Math.cos(s.inicio)*R*.95} y2={c+Math.sin(s.inicio)*R*.95} stroke="var(--vr-border-strong)" strokeWidth={4}/>)}
-            {visiveis.map(p => { const a = modo === 'setores' ? (pizza.angulos.get(p.linha.contaId) ?? p.angulo) : p.angulo; return <circle key={p.linha.contaId} cx={c+Math.cos(a)*p.raio*R} cy={c+Math.sin(a)*p.raio*R} r={7} fill={COR[p.faixa]}/>; })}
+            {modo !== 'eixos' && pizza.setores.map(s => <line key={s.nome} x1={c} y1={c} x2={c+Math.cos(s.inicio)*R*.95} y2={c+Math.sin(s.inicio)*R*.95} stroke="var(--vr-border-strong)" strokeWidth={4}/>)}
+            {visiveis.map(p => { const a = modo !== 'eixos' ? (pizza.angulos.get(p.linha.contaId) ?? p.angulo) : p.angulo; return <circle key={p.linha.contaId} cx={c+Math.cos(a)*p.raio*R} cy={c+Math.sin(a)*p.raio*R} r={7} fill={COR[p.faixa]}/>; })}
             <rect ref={miniJanela} x={0} y={0} width={L} height={L} fill="var(--vr-ok)" fillOpacity={0.12} stroke="var(--vr-ok)" strokeWidth={10} />
           </svg>
         </div>
       )}
       </div>
-      {modo === 'setores' && pizza.setores.length > 0 && (
+      {modo !== 'eixos' && pizza.setores.length > 0 && (
         <section className="mx-auto mt-4 max-w-[900px] rounded-control border border-border bg-card" aria-label="Legenda das verticais">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-            <h3 className="text-sm font-semibold">Verticais de mercado</h3>
-            <p className="vr-data text-xs text-text-3">{pizza.setores.length} verticais · {pontos.length} contas</p>
+            <h3 className="text-sm font-semibold">{modo === 'cluster' ? 'Clusters estratégicos' : 'Verticais de mercado'}</h3>
+            <p className="vr-data text-xs text-text-3">{pizza.setores.length} grupos · {pontos.length} contas</p>
           </div>
           <ul className="grid grid-cols-1 gap-px bg-[var(--vr-border)] sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {pizza.setores.map(s => (
@@ -395,7 +396,7 @@ function Alvo({
               </li>
             ))}
           </ul>
-          <p className="px-4 py-2 text-xs text-text-3">Fatias iguais. Passe o mouse para destacar uma vertical ou clique para explorar.</p>
+          <p className="px-4 py-2 text-xs text-text-3">Fatias iguais. Passe o mouse para destacar um grupo ou clique para explorar.</p>
         </section>
       )}
       {resumoVertical && (
@@ -525,7 +526,7 @@ export function AmbienteDecisao({ linhas, onSelecionar }: { linhas: LinhaPriorid
               Ambiente das contas
             </h2>
             <p className="mt-0.5 max-w-xl text-xs text-text-3">
-              Centro = sweet spot. Por vertical, cada fatia tem a mesma área e agrupa empresas da mesma especialização; por eixos, o lado mostra a força da conta. A distância ao centro continua mostrando os pontos de nota que faltam. Ponto vazado: uma dimensão ainda sem avaliação. Tamanho = Tier.
+              Centro = sweet spot. Por cluster, cada fatia de área igual agrupa empresas por especialização de mercado ou ramo tecnológico; por mercado, mantém a taxonomia original; por eixos, mostra a força da conta. A distância ao centro continua mostrando os pontos de nota que faltam. Ponto vazado: uma dimensão ainda sem avaliação. Tamanho = Tier.
             </p>
           </div>
         </div>
