@@ -1,7 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Minus, Plus } from 'lucide-react';
+import { setoresDoAlvo } from '@/lib/ambiente-setores';
 import { ambiente, FAIXAS_AMBIENTE, LIMITE_APROXIMACAO, LIMITE_PROXIMO, type FaixaAmbiente, type PontoAmbiente } from '@/lib/ambiente';
 import { DIMENSOES, REGRAS, ROTULO_DIMENSAO, type Dimensao } from '@/lib/prioridade-config';
 import type { LinhaPrioridade } from '@/lib/prioridade-filtros';
@@ -51,6 +52,25 @@ function Alvo({
   onDestaque: (id: string | null) => void;
   onSelecionar: (id: string) => void;
 }) {
+  const [modo, setModo] = useState<'setores' | 'eixos'>('setores');
+  const [zoom, setZoom] = useState(1);
+  const viewport = useRef<HTMLDivElement>(null);
+  const centroZoom = useRef<{ x: number; y: number } | null>(null);
+  const arrasto = useRef<{ x: number; y: number; sx: number; sy: number; moveu: boolean } | null>(null);
+  const suprimirClique = useRef(false);
+  const pizza = useMemo(() => setoresDoAlvo(pontos), [pontos]);
+  function mudarZoom(valor: number) {
+    const el = viewport.current;
+    if (el) centroZoom.current = { x: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth, y: (el.scrollTop + el.clientHeight / 2) / el.scrollHeight };
+    setZoom(Math.max(1, Math.min(4, valor)));
+  }
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (!el || !centroZoom.current) return;
+    el.scrollLeft = centroZoom.current.x * el.scrollWidth - el.clientWidth / 2;
+    el.scrollTop = centroZoom.current.y * el.scrollHeight - el.clientHeight / 2;
+    centroZoom.current = null;
+  }, [zoom]);
   const L = 560;
   const c = L / 2;
   const R = L / 2 - 34;
@@ -60,10 +80,62 @@ function Alvo({
   const visiveis = pontos.filter(p => !ocultas.has(p.faixa)).sort((a, b) => ordem.indexOf(a.faixa) - ordem.indexOf(b.faixa));
   return (
     <div className="relative">
-      <svg viewBox={`0 0 ${L} ${L}`} className="mx-auto block w-full max-w-[560px]" role="img" aria-label={`Ambiente das contas: ${FAIXAS_AMBIENTE.map(f => `${f.rotulo} ${pontos.filter(p => p.faixa === f.id).length}`).join(', ')}`}>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex rounded-control border border-border p-0.5" aria-label="Organização do gráfico">
+          {(['setores', 'eixos'] as const).map(m => (
+            <button key={m} type="button" aria-pressed={modo === m} onClick={() => setModo(m)} className={cn('rounded-chip px-2 py-1 text-xs font-medium', modo === m ? 'bg-secondary text-foreground' : 'text-text-3 hover:text-foreground')}>
+              {m === 'setores' ? 'Por vertical' : 'Por eixos'}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-1" aria-label="Zoom do radar">
+          <button type="button" aria-label="Diminuir zoom" title="Diminuir zoom" disabled={zoom <= 1} onClick={() => mudarZoom(zoom - 0.5)} className="grid size-8 place-items-center rounded-control border border-border disabled:opacity-30"><Minus className="size-4" /></button>
+          <button type="button" aria-label="Restaurar zoom" title="Restaurar zoom" onClick={() => mudarZoom(1)} className="vr-data min-w-12 rounded-control border border-border px-2 py-1.5 text-xs">{Math.round(zoom * 100)}%</button>
+          <button type="button" aria-label="Aumentar zoom" title="Aumentar zoom" disabled={zoom >= 4} onClick={() => mudarZoom(zoom + 0.5)} className="grid size-8 place-items-center rounded-control border border-border disabled:opacity-30"><Plus className="size-4" /></button>
+        </div>
+      </div>
+      <div ref={viewport}
+        className={cn('mx-auto aspect-square w-full max-w-[560px] overflow-auto rounded-control', zoom > 1 && 'cursor-grab active:cursor-grabbing')}
+        onPointerDown={e => {
+          suprimirClique.current = false;
+          if (zoom <= 1 || e.pointerType !== 'mouse' || e.button !== 0) return;
+          const el = e.currentTarget;
+          arrasto.current = { x: e.clientX, y: e.clientY, sx: el.scrollLeft, sy: el.scrollTop, moveu: false };
+        }}
+        onPointerMove={e => {
+          const a = arrasto.current;
+          if (!a || !e.buttons) return;
+          const dx = e.clientX - a.x, dy = e.clientY - a.y;
+          if (!a.moveu && Math.hypot(dx, dy) < 5) return;
+          a.moveu = true;
+          suprimirClique.current = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          e.currentTarget.scrollLeft = a.sx - dx;
+          e.currentTarget.scrollTop = a.sy - dy;
+        }}
+        onPointerUp={() => { arrasto.current = null; }}
+        onPointerCancel={() => { arrasto.current = null; suprimirClique.current = false; }}
+        onPointerLeave={() => { if (!arrasto.current?.moveu) arrasto.current = null; }}
+        onClickCapture={e => { if (suprimirClique.current) { e.stopPropagation(); suprimirClique.current = false; } }}>
+      <svg viewBox={`0 0 ${L} ${L}`} style={{ width: `${zoom * 100}%`, maxWidth: 'none' }} className="block h-auto select-none" role="img" aria-label={`Ambiente das contas: ${FAIXAS_AMBIENTE.map(f => `${f.rotulo} ${pontos.filter(p => p.faixa === f.id).length}`).join(', ')}`}>
         {[...ordem].map(f => (
           <circle key={f} cx={c} cy={c} r={R * RAIO_FAIXA[f]} fill={FUNDO[f]} stroke="var(--vr-border)" strokeWidth={1} />
         ))}
+        {modo === 'setores' ? (
+          <g aria-label="Verticais em ordem alfabética">
+            {pizza.setores.map(s => {
+              const r = R * 0.95;
+              const rotuloR = r + 17;
+              return <g key={s.nome}>
+                <title>{`${s.nome} · ${s.n} contas`}</title>
+                {pizza.setores.length > 1 && <line x1={c} y1={c} x2={c + Math.cos(s.inicio) * r} y2={c + Math.sin(s.inicio) * r} stroke="var(--vr-border-strong)" strokeWidth={0.9} strokeDasharray="3 3" />}
+                <text x={c + Math.cos(s.meio) * rotuloR} y={c + Math.sin(s.meio) * rotuloR} dominantBaseline="middle" textAnchor="middle" className="fill-text-2 text-[11px] font-semibold">
+                  {s.numero}
+                </text>
+              </g>;
+            })}
+          </g>
+        ) : <>
         {/* eixos: a conta fica do lado da dimensão que a afasta do centro */}
         {DIMENSOES.map(d => {
           const [dx, dy] = ({ icp: [0, -1], sinais: [1, 0], clima: [0, 1], oportunidadeDigital: [-1, 0] } as const)[d];
@@ -82,13 +154,15 @@ function Alvo({
             </text>
           );
         })}
+        </>}
         <text x={c} y={c + 4} textAnchor="middle" className="fill-ok text-xs font-semibold" style={{ paintOrder: 'stroke', stroke: 'var(--vr-surface)', strokeWidth: 3 }}>
           sweet spot
         </text>
 
         {visiveis.map(p => {
-          const x = c + Math.cos(p.angulo) * p.raio * R;
-          const y = c + Math.sin(p.angulo) * p.raio * R;
+          const angulo = modo === 'setores' ? (pizza.angulos.get(p.linha.contaId) ?? p.angulo) : p.angulo;
+          const x = c + Math.cos(angulo) * p.raio * R;
+          const y = c + Math.sin(angulo) * p.raio * R;
           const r = TAMANHO_TIER(p.linha.tier);
           const on = destaque === p.linha.contaId;
           return (
@@ -105,15 +179,32 @@ function Alvo({
               onMouseEnter={() => onDestaque(p.linha.contaId)}
               onMouseLeave={() => onDestaque(null)}
               onClick={() => onSelecionar(p.linha.contaId)}
+              tabIndex={0}
+              role="button"
+              aria-label={p.linha.nome}
+              onFocus={() => onDestaque(p.linha.contaId)}
+              onBlur={() => onDestaque(null)}
+              onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelecionar(p.linha.contaId); } }}
             >
               <title>{`${p.linha.nome} · Tier ${p.linha.tier} · ${p.faixa === 'centro' ? 'no sweet spot' : `faltam ${fmt(p.falta)} pt`}`}</title>
             </circle>
           );
         })}
       </svg>
+      </div>
+      {modo === 'setores' && (
+        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs sm:grid-cols-3" aria-label="Legenda das verticais">
+          {pizza.setores.map(s => <div key={s.nome} className="flex min-w-0 items-baseline gap-1.5" title={s.nome}>
+            <span className="vr-data shrink-0 text-text-3">{s.numero}.</span>
+            <span className="min-w-0 break-words text-text-2">{s.nome}</span>
+            <span className="vr-data ml-auto shrink-0 text-text-3">{s.n}</span>
+          </div>)}
+        </div>
+      )}
+      <p className="mt-2 text-xs text-text-3">Use + e − para ampliar. Com zoom, arraste ou deslize para explorar.</p>
       {/* cartão da conta em foco (passar o mouse no ponto ou na lista) */}
       {ativo && (
-        <div className="pointer-events-none absolute bottom-0 left-0 max-w-[260px] rounded-control border border-border bg-card p-3 text-xs shadow-2">
+        <div className="pointer-events-none absolute top-12 left-0 max-w-[260px] rounded-control border border-border bg-card p-3 text-xs shadow-2">
           <p className="truncate text-sm font-semibold">{ativo.linha.nome}</p>
           <p className="text-text-3">
             Tier {ativo.linha.tier}
@@ -235,7 +326,7 @@ export function AmbienteDecisao({ linhas, onSelecionar }: { linhas: LinhaPriorid
               Ambiente das contas
             </h2>
             <p className="mt-0.5 max-w-xl text-xs text-text-3">
-              Centro = sweet spot. O lado mostra a força da conta (a dimensão que mais passa do mínimo); quanto mais longe do centro, mais pontos de nota faltam. Ponto vazado: uma dimensão ainda sem avaliação. Tamanho = Tier.
+              Centro = sweet spot. Por vertical, cada fatia agrupa empresas da mesma especialização; por eixos, o lado mostra a força da conta. A distância ao centro continua mostrando os pontos de nota que faltam. Ponto vazado: uma dimensão ainda sem avaliação. Tamanho = Tier.
             </p>
           </div>
         </div>
