@@ -15,6 +15,13 @@ const RAMOS: Record<string,string> = {
 type Revisao = { nome: string; fonte: string };
 /** Refinamentos verificáveis no site institucional, somente onde não há mercado específico registrado. */
 const REVISOES: Record<string,Revisao> = {
+  'assertiva.com.br': {nome:'Dados & Analytics', fonte:'https://assertiva.com.br/institucional/sobre-nos/'},
+  'bigdatacorp.com.br': {nome:'Dados & Analytics', fonte:'https://bigdatacorp.com.br/plataforma/sobre-plataforma/'},
+  'nfe.io': {nome:'Gestão financeira & contábil', fonte:'https://nfe.io/docs/rest-api/'},
+  'manusis4.com': {nome:'Indústria 4.0', fonte:'https://manusis4.com/'},
+  'produttivo.com.br': {nome:'Gestão de serviços de campo', fonte:'https://www.produttivo.com.br/blog/field-service-fsm/'},
+  'fieldcontrol.com.br': {nome:'Gestão de serviços de campo', fonte:'https://fieldcontrol.com.br/o-que-e-a-field.html'},
+  'umov.me': {nome:'Gestão de serviços de campo', fonte:'https://www.umov.me/institucional/'},
   'audaces.com': {nome:'Indústria 4.0', fonte:'https://audaces.com/pt-br/quem-somos'},
   'auvo.com': {nome:'Gestão de serviços de campo', fonte:'https://www.auvo.com/sobre'},
   'gtplan.net': {nome:'Logtech', fonte:'https://gtplan.net/'},
