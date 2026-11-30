@@ -32,7 +32,7 @@ function SeloConfianca({estado}:{estado:Confianca}) {
  return <span className="inline-flex items-center gap-1 text-xs text-text-3"><span className={cn('size-1.5 rounded-full',estado==='adequada'?'bg-ok':estado==='parcial'?'bg-warm':'bg-border-strong')}/>{m[estado]}</span>;
 }
 function ReguaMaturidade({analises,ativo,onPick}:{analises:AnaliseAquisicao[];ativo:number;onPick:(n:number)=>void}){
- const c=contagemNiveis(analises);const total=analises.length||1;const foco=c[2]+c[3];
+ const c=contagemNiveis(analises);const total=analises.length||1;const foco=c[1]+c[2];
  const faixas=NIVEIS.map(n=>({nivel:n.nivel,curto:n.curto,titulo:n.titulo,cor:n.cor}));
  const provisorias=analises.filter(a=>a.conta.validPages===0&&a.nivel===1).length;
  return <section className={cn(secao,'mb-4 p-5 md:p-6')} aria-labelledby="regua-t">
@@ -41,23 +41,23 @@ function ReguaMaturidade({analises,ativo,onPick}:{analises:AnaliseAquisicao[];at
     <h2 id="regua-t" className="mt-1 text-lg font-semibold tracking-tight">
      <span className="vr-data text-3xl font-semibold">{fmt(foco)}</span> de {fmt(analises.length)} contas no sweet spot da Velora <span className="text-text-3">({percent(foco,analises.length)}%)</span>
     </h2>
-    <p className="mt-1 max-w-2xl text-xs text-text-3">L2 e L3 indicam capacidades observáveis e potencial de diagnóstico. Rede, requisição e HTML têm confiança distinta; L1 inclui contas provisórias que precisam de reauditoria.</p></div>
+    <p className="mt-1 max-w-2xl text-xs text-text-3">L1 e L2 são o foco comercial: estruturar ou acelerar aquisição ainda emergente. Rede, requisição e HTML têm confiança distinta; L1 inclui contas provisórias que precisam de reauditoria.</p></div>
   </div>
-  {/* barra única: largura = contas no nível; colchete sobre L2 + L3 */}
+  {/* barra única: largura = contas no nível; colchete sobre L1 + L2 */}
   <div className="relative mt-7">
    <div className="flex h-12 w-full overflow-hidden rounded-control">
-    {faixas.filter(f=>c[f.nivel as NivelMaturidade]>0).map(f=>{const n=c[f.nivel as NivelMaturidade];const sweet=f.nivel===2||f.nivel===3;return <button key={f.nivel} type="button" onClick={()=>onPick(ativo===f.nivel?-1:f.nivel)} aria-pressed={ativo===f.nivel} title={`${f.curto} · ${f.titulo}: ${n} contas`}
+    {faixas.filter(f=>c[f.nivel as NivelMaturidade]>0).map(f=>{const n=c[f.nivel as NivelMaturidade];const sweet=f.nivel===1||f.nivel===2;return <button key={f.nivel} type="button" onClick={()=>onPick(ativo===f.nivel?-1:f.nivel)} aria-pressed={ativo===f.nivel} title={`${f.curto} · ${f.titulo}: ${n} contas`}
      className={cn('relative flex min-w-[44px] flex-col justify-center px-2 text-left transition-[filter] hover:brightness-95',ativo===f.nivel&&'ring-2 ring-inset ring-foreground')}
      style={{width:`${100*n/total}%`,background:f.cor,opacity:sweet?1:.55}}>
      <span className={cn('vr-data text-sm font-semibold',sweet?'text-white':'text-foreground')}>{n}</span>
     </button>;})}
    </div>
-   {foco>0&&(()=>{const antes=c[0]+c[1];return <div aria-hidden className="pointer-events-none absolute -top-5 flex flex-col items-center" style={{left:`${100*antes/total}%`,width:`${100*foco/total}%`}}>
-    <span className="rounded-chip bg-foreground px-2 py-0.5 text-xs font-semibold uppercase tracking-wider text-background">Sweet spot Velora · L2 + L3</span>
+   {foco>0&&(()=>{const antes=c[0];return <div aria-hidden className="pointer-events-none absolute -top-5 flex flex-col items-center" style={{left:`${100*antes/total}%`,width:`${100*foco/total}%`}}>
+    <span className="rounded-chip bg-foreground px-2 py-0.5 text-xs font-semibold uppercase tracking-wider text-background">Sweet spot Velora · L1 + L2</span>
    </div>;})()}
   </div>
   <ol className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3 lg:grid-cols-4">
-   {faixas.map(f=>{const n=c[f.nivel as NivelMaturidade];const sweet=f.nivel===2||f.nivel===3;return <li key={f.nivel} className={cn('flex items-start gap-2 rounded-control px-2 py-1.5',sweet&&'bg-[var(--vr-surface-2)]')}>
+   {faixas.map(f=>{const n=c[f.nivel as NivelMaturidade];const sweet=f.nivel===1||f.nivel===2;return <li key={f.nivel} className={cn('flex items-start gap-2 rounded-control px-2 py-1.5',sweet&&'bg-[var(--vr-surface-2)]')}>
     <span aria-hidden className="mt-1 size-2.5 shrink-0 rounded-[2px]" style={{background:f.cor,opacity:sweet?1:.55}}/>
     <span className="min-w-0"><span className="block text-xs font-semibold">{`${f.curto} · ${f.titulo}`}</span><span className="vr-data text-xs text-text-3">{n} contas{f.nivel===1&&provisorias>0?` · ${provisorias} provisórias`:''}</span></span>
    </li>;})}
@@ -65,11 +65,11 @@ function ReguaMaturidade({analises,ativo,onPick}:{analises:AnaliseAquisicao[];at
  </section>;
 }
 
-/** Medidor de 4 casas: preenchido até o nível da empresa; as casas L2 e L3 têm a faixa do sweet spot. */
+/** Medidor de 4 casas: preenchido até o nível da empresa; as casas L1 e L2 têm a faixa do sweet spot. */
 function Medidor({nivel}:{nivel:number}){
  return <span className="inline-flex items-center gap-1.5" aria-label={nivel?`Maturidade L${nivel} de 4`:'Maturidade não aferida'}>
   <span className="relative flex gap-0.5 rounded-[3px] p-0.5">
-   <span aria-hidden className="absolute inset-y-0 rounded-[3px] bg-ok-bg" style={{left:'calc(25% - 1px)',width:'calc(50% + 2px)'}}/>
+   <span aria-hidden className="absolute inset-y-0 rounded-[3px] bg-ok-bg" style={{left:'0',width:'calc(50% + 2px)'}}/>
    {[1,2,3,4].map(i=><span key={i} className="relative h-3 w-5 rounded-[2px]" style={{background:i<=nivel?corNivel(nivel):'var(--vr-surface-3)'}}/>)}
   </span>
   <span className="vr-data text-xs font-semibold">{nivel?`L${nivel}`:'—'}</span>
@@ -243,7 +243,7 @@ export function TelaMaturidade({base,dados}:{base:BaseCasca;dados:DadosAquisicao
    <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
     <div><div className="mb-2 flex items-center gap-2"><span className="size-[7px] rounded-full bg-ok"/><LabelCaps>Inteligência Velora · maturidade de aquisição</LabelCaps></div>
      <h1 className="font-display text-2xl font-semibold tracking-tight">Maturidade de aquisição</h1>
-     <p className="mt-1 max-w-2xl text-sm text-text-3">Onde existe capacidade instalada, mas ainda há espaço para transformar aquisição em crescimento previsível.</p></div>
+     <p className="mt-1 max-w-2xl text-sm text-text-3">Onde há espaço para estruturar aquisição ou transformar capacidade inicial em crescimento previsível.</p></div>
     <div className="flex flex-wrap items-center gap-2"><span className="vr-data rounded-control border border-border bg-card px-2.5 py-2 text-xs text-text-3">Evidências · {dados.lastUpdated?new Date(dados.lastUpdated.slice(0,10)+'T12:00:00Z').toLocaleDateString('pt-BR',{timeZone:'UTC'}):'data não informada'}</span><span className="vr-data rounded-control border border-ok/35 bg-ok-bg px-2.5 py-2 text-xs font-semibold text-ok">{fmt(todas.filter(a=>a.conta.validPages>0).length)} sites auditados</span><Link href="/aquisicao/stack" className="inline-flex h-9 items-center gap-2 rounded-control border border-border bg-card px-3 text-xs font-semibold hover:bg-[var(--vr-surface-2)]"><Layers3 className="size-3.5"/> Stack detalhado <ArrowUpRight className="size-3"/></Link></div>
    </header>
    <ReguaMaturidade analises={todas} ativo={nivel} onPick={x=>{setNivel(x);setFocusOnly(false)}}/>
@@ -252,7 +252,7 @@ export function TelaMaturidade({base,dados}:{base:BaseCasca;dados:DadosAquisicao
     <select value={tier} onChange={e=>setTier(e.target.value)} aria-label="Filtrar Tier" className="h-9 rounded-control border border-border-strong bg-background px-3 text-xs"><option value="todos">Todos os tiers</option><option value="A">Tier A</option><option value="B">Tier B</option><option value="C">Tier C</option></select>
     <select value={nivel} onChange={e=>{setNivel(Number(e.target.value));setFocusOnly(false)}} aria-label="Filtrar estágio" className="h-9 rounded-control border border-border-strong bg-background px-3 text-xs"><option value={-1}>Todos os estágios</option>{NIVEIS.map(n=><option key={n.nivel} value={n.nivel}>L{n.nivel} · {n.titulo}</option>)}</select>
     <select value={confidence} onChange={e=>setConfidence(e.target.value)} aria-label="Filtrar cobertura" className="h-9 rounded-control border border-border-strong bg-background px-3 text-xs"><option value="todos">Toda cobertura</option><option value="adequada">Adequada</option><option value="parcial">Parcial</option><option value="insuficiente">Insuficiente</option></select>
-    <button type="button" onClick={()=>{setFocusOnly(!focusOnly);setNivel(-1)}} className={cn('inline-flex h-9 items-center gap-2 rounded-control border px-3 text-xs font-semibold',focusOnly?'border-foreground bg-foreground text-background':'border-border bg-card text-text-2')}><Target className="size-3.5"/>Só foco L2/L3</button>
+    <button type="button" onClick={()=>{setFocusOnly(!focusOnly);setNivel(-1)}} className={cn('inline-flex h-9 items-center gap-2 rounded-control border px-3 text-xs font-semibold',focusOnly?'border-foreground bg-foreground text-background':'border-border bg-card text-text-2')}><Target className="size-3.5"/>Só foco L1/L2</button>
     <button hidden={!novos.length} type="button" onClick={()=>setOnlyNew(!onlyNew)} className={cn("inline-flex h-9 items-center gap-2 rounded-control border px-3 text-xs font-semibold",onlyNew?"border-foreground bg-foreground text-background":"border-border bg-card text-text-2")}>Novas L12 ({novos.length})</button>
     {activeFilters&&<button onClick={()=>{setBusca('');setTier('todos');setNivel(-1);setConfidence('todos');setFocusOnly(false);setOnlyNew(false);setCrmFilter('todos')}} className="px-2 text-xs font-medium text-text-3 hover:text-foreground">Limpar</button>}
     <span className="ml-auto flex items-center gap-3"><span className="vr-data text-xs text-text-3">{rows.length} contas</span><Exportar rows={rows}/></span>

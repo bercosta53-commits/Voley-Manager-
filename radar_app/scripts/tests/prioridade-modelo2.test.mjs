@@ -103,10 +103,10 @@ test('regras do modelo 2: sweet spot a partir de 3,5 com Sinais ≥ 2; hotspot a
   assert.equal(anterior.hotspot, false);
 });
 
-test('Digital como viabilidade: L1 = 3 no modelo 2 (régua anterior vai junto); ICP em camadas guarda a nota do Tier', () => {
+test('Digital como aderência: L1 = 4 no modelo 2 (régua anterior vai junto); ICP em camadas guarda a nota do Tier', () => {
   const aud = { nivel: 1, confianca: 'adequada', dataReferencia: '2026-11-20', fonte: null, resumo: 'L1' };
   const agora = new Date('2026-11-28T12:00:00Z');
-  assert.equal(dimensaoDigital(aud, agora, 'v2').nota, 3);
+  assert.equal(dimensaoDigital(aud, agora, 'v2').nota, 4);
   assert.equal(dimensaoDigital(aud, agora, 'v2').notaClassica, 2);
   assert.equal(dimensaoDigital(aud, agora).nota, 2);
   const icp = dimensaoIcp({ tier: 'B', icp: { tier: 'B' } }, { nivel: 'A1', nota: 5, filtro: null, customizavel: 'inferencia', processoLongo: 'inferencia', dores: ['x'], tamanho: { receita: null, fonte: null, acimaDoTeto: false, abaixoDoPiso: false }, sedeAVerificar: false });

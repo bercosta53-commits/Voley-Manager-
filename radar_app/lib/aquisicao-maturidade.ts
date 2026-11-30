@@ -159,7 +159,7 @@ export function analisarConta(c:ContaAquisicao):AnaliseAquisicao {
  const sinaisPositivos=Math.min(16,familias*4);
  const cobertura=confianca==='adequada'?12:confianca==='parcial'?6:0;
  const momento=Math.min(12,Math.max(0,c.priority)*.12);
- const zona=nivel===2?14:nivel===3?12:nivel===4?6:0;
+ const zona=nivel===2?14:nivel===1?12:nivel===3?6:0;
  // CRM enterprise em uso validado vale até 25 pontos; simples script RD Station vale ~5.
  // HubSpot web e Salesforce web têm peso relevante, mas não se confundem com CRM instalado.
  const pesoCRM=Math.round(avaliacaoCRM.score*.26);
@@ -173,7 +173,7 @@ export function analisarConta(c:ContaAquisicao):AnaliseAquisicao {
   c.validPages===0?'L1 provisório — sem página válida na auditoria; maturidade real desconhecida':familias===0?'L1 — site válido, sem stack identificado na amostra; ausência não comprovada':'Estimativa de maturidade observável; não certificação operacional';
  return {
   conta:c,nivel,confianca,dimensoes,familias,indicios,hipotese,proximoTeste,indiceObservavel,x,y,
-  foco:(nivel===2||nivel===3)&&confianca!=='insuficiente',
+  foco:(nivel===1||nivel===2),
   potencialL4,potencialL4ComEvento,maturidadeConfirmada:integracaoValidada,integracaoValidada,otimizacaoValidada,
   qualidadeEvidencia,atratividadeVelora,requisitosPendentes,caracterizacaoNivel,crm:avaliacaoCRM
  };

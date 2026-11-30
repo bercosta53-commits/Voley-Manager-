@@ -6,7 +6,7 @@ import type { DadosAquisicao } from '@/lib/aquisicao-maturidade';
 
 export const metadata = {
  title: 'Maturidade de aquisição',
- description: 'Atlas analítico de maturidade de aquisição com cinco níveis, foco L2/L3 e evidências auditáveis.',
+ description: 'Atlas analítico de maturidade de aquisição com quatro níveis, foco L1/L2 e evidências auditáveis.',
 };
 
 export default async function Pagina(){

@@ -273,7 +273,7 @@ export function dimensaoDigital(auditoria: AuditoriaDigital | undefined, agora: 
   // do Atlas e fica marcada como pendência de qualidade (decisão de 27/11: toda a base reclassificada conta)
   if (auditoria.nivel === 0)
     return { ...vazio(origemDe('oportunidadeDigital'), 'nao_coletado', 'Auditoria web inconclusiva (páginas ou evidências insuficientes).'), dataReferencia: auditoria.dataReferencia };
-  // modelo 2: viabilidade (L1 = 3; L2–L4 = 4); a régua anterior (espaço) vai junto para comparar
+  // modelo 2: aderência (L1 = 4; L2 = 5; L3 = 3; L4 = 1); a régua anterior (espaço) vai junto para comparar
   const notaAnterior = ORIGEM.oportunidadeDigital.nota[auditoria.nivel];
   const nota = modelo === 'v2' ? ORIGEM.oportunidadeDigital.notaViabilidade[auditoria.nivel] : notaAnterior;
   if (nota === undefined)
