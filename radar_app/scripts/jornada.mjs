@@ -332,7 +332,7 @@ try {
   // A visualização por vertical preserva os mesmos pontos e o zoom não muda o recorte.
   const grafico = pagina.locator('svg[aria-label^="Ambiente das contas:"]');
   const qtdPontos = await grafico.locator('circle[role="button"]').count();
-  conferir(await pagina.getByRole('button', { name: 'Por vertical', exact: true }).getAttribute('aria-pressed') === 'true' && qtdPontos === noAlvo, 'radar por vertical preserva todas as contas');
+  conferir(await pagina.getByRole('button', { name: 'Por cluster', exact: true }).getAttribute('aria-pressed') === 'true' && qtdPontos === noAlvo, 'radar por vertical preserva todas as contas');
   const painelDecisao = pagina.locator('section[aria-label="Decisão de abordagem"]');
   const cardRadar = pagina.locator('section[aria-labelledby="ambiente-t"]');
   const retRadar = await cardRadar.boundingBox(), retDecisao = await painelDecisao.boundingBox();
@@ -395,7 +395,7 @@ try {
 
   await pagina.getByRole('button', { name: 'Por eixos', exact: true }).click();
   conferir(await grafico.getByText('ICP forte', { exact: true }).count() === 1 && await grafico.locator('circle[role="button"]').count() === qtdPontos, 'alternar para eixos preserva pontos');
-  await pagina.getByRole('button', { name: 'Por vertical', exact: true }).click();
+  await pagina.getByRole('button', { name: 'Por cluster', exact: true }).click();
 
   conferir(noAlvo + foraAlvo === base.contas.length && (await pagina.getByRole('heading', { name: 'Decisão de abordagem' }).count()) === 1, 'ambiente: alvo + fora do mapa = todas as contas, com a decisão de abordagem', `${noAlvo} + ${foraAlvo}`);
   await pagina.goto(app.url('/radar?v=lista'), { waitUntil: 'networkidle' });
