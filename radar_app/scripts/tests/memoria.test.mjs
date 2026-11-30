@@ -37,3 +37,16 @@ test('congelada, qualquer alteração na base guardada quebra na hora', async ()
   assert.throws(() => base.contas[0].comite.sort((x, y) => x.nome.localeCompare(y.nome)), TypeError);
   assert.throws(() => { 'use strict'; base.contas[0].nome = 'B'; }, TypeError);
 });
+
+test('memoPorBase: calcula uma vez por base e por argumentos; base nova recalcula', async () => {
+  const { memoPorBase } = await import('../../lib/memoria.ts');
+  let n = 0;
+  const f = memoPorBase((b, x) => (n++, b.v + x.v));
+  const b1 = { v: 1 }, b2 = { v: 2 }, x = { v: 10 };
+  assert.equal(f(b1, x), 11);
+  assert.equal(f(b1, x), 11);
+  assert.equal(n, 1);
+  assert.equal(f(b2, x), 12);
+  assert.equal(f(b1, { v: 20 }), 21);
+  assert.equal(n, 3);
+});

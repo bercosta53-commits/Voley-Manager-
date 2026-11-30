@@ -38,3 +38,19 @@ function congelarFundo(x: unknown) {
     for (const v of Object.values(x)) congelarFundo(v);
   }
 }
+
+/**
+ * Guarda um cálculo derivado da base enquanto a mesma base (o mesmo objeto, vindo de memoComValidade) estiver em
+ * uso: as telas que recalculavam a prioridade das 348 contas a cada requisição passam a calcular uma vez por base
+ * na instância. Os demais argumentos entram na chave por identidade (os JSON importados são sempre o mesmo objeto).
+ */
+export function memoPorBase<K extends object, A extends unknown[], R>(calcular: (k: K, ...a: A) => R): (k: K, ...a: A) => R {
+  const guardado = new WeakMap<K, { a: A; r: R }>();
+  return (k, ...a) => {
+    const g = guardado.get(k);
+    if (g && g.a.length === a.length && g.a.every((x, i) => x === a[i])) return g.r;
+    const r = calcular(k, ...a);
+    guardado.set(k, { a, r });
+    return r;
+  };
+}
