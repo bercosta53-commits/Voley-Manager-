@@ -13,6 +13,8 @@ export interface LinhaPrioridade {
   /** outros nomes que o payload já tem (razão social), para a busca */
   outrosNomes: string[];
   setor: string | null;
+  /** Especialização de mercado (Agtech, Fintech etc.), apenas para visualização. */
+  verticalMercado?: string | null;
   uf: string;
   tier: string;
   evidencia: { texto: string; fonte: string | null; url: string | null; data: string | null } | null;
