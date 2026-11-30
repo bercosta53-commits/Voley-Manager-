@@ -1,4 +1,5 @@
 import { pontosDe } from './utils';
+import { memoPorBase } from './memoria';
 import type { Base } from './tipos';
 import { analisarConta, NIVEIS, type DadosAquisicao } from './aquisicao-maturidade';
 import { dimensaoClima, dimensaoDigital, dimensaoIcp, dimensaoSinais, type AuditoriaDigital, type ClimaDaConta, type PulsoDaConta } from './prioridade';
@@ -6,7 +7,7 @@ import { climaElegivel, nivelVertical, verticalDaConta, type DadosClima } from '
 import { leituraPulso } from './clima-pulso';
 import { modoClimaDoAmbiente } from './prioridade-config';
 import { DIMENSOES, modeloDoAmbiente, type ModoClima, type ModeloPrioridade } from './prioridade-config';
-import { icpPorCamadas, type IcpCamadas } from './icp-camadas';
+import { icpPorCamadas, resumirCamadas, type IcpCamadas, type ResumoCamadas } from './icp-camadas';
 import type { RegrasIcp } from './icp';
 import { compactarDimensao, expandirLinhas, type LinhaTransporte } from './prioridade-transporte';
 
@@ -130,13 +131,26 @@ export function opcoesPrioridade(
 }
 
 /**
- * Prioridade integrada de cada conta (a mesma do Radar), só o que vira filtro em outras telas: hotspot ou sweet spot.
- * Calculada no servidor; o navegador recebe só este mapa curto.
+ * Linhas da prioridade da base inteira, calculadas uma vez por base na instância (memoPorBase): Radar, Sinais,
+ * Contas e a página da conta usam o mesmo resultado em vez de recalcular as 348 contas a cada requisição.
  */
-export function prioridadePorConta(base: Base, dadosAquisicao: DadosAquisicao, dadosClima: DadosClima, regrasIcp: RegrasIcp): Record<string, 'hotspot' | 'sweet_spot'> {
+export const linhasDaBase = memoPorBase((base: Base, dadosAquisicao: DadosAquisicao, dadosClima: DadosClima, regrasIcp: RegrasIcp): LinhaTransporte[] => {
   const auditorias = auditoriasPorDominio(fonteAquisicao(base, dadosAquisicao));
-  const linhas = expandirLinhas(linhasPrioridade(base, auditorias, new Date(), climaPorCodigo(dadosClima), opcoesPrioridade(base, dadosClima, regrasIcp, auditorias)));
+  return linhasPrioridade(base, auditorias, new Date(), climaPorCodigo(dadosClima), opcoesPrioridade(base, dadosClima, regrasIcp, auditorias));
+});
+
+/**
+ * Prioridade integrada de cada conta (a mesma do Radar), só o que vira filtro em outras telas: hotspot ou sweet spot.
+ * Calculada no servidor, uma vez por base; o navegador recebe só este mapa curto.
+ */
+export const prioridadePorConta = memoPorBase((base: Base, dadosAquisicao: DadosAquisicao, dadosClima: DadosClima, regrasIcp: RegrasIcp): Record<string, 'hotspot' | 'sweet_spot'> => {
   const out: Record<string, 'hotspot' | 'sweet_spot'> = {};
-  for (const l of linhas) if (l.visao.situacaoSweetSpot === 'sweet_spot') out[l.contaId] = l.visao.hotspot ? 'hotspot' : 'sweet_spot';
+  for (const l of expandirLinhas(linhasDaBase(base, dadosAquisicao, dadosClima, regrasIcp))) if (l.visao.situacaoSweetSpot === 'sweet_spot') out[l.contaId] = l.visao.hotspot ? 'hotspot' : 'sweet_spot';
   return out;
-}
+});
+
+/** ICP em camadas da base inteira (o mesmo da prioridade do Radar, com o nível do Atlas para a dor de aquisição). */
+export const resumoIcpCamadas = memoPorBase((base: Base, dadosAquisicao: DadosAquisicao, regrasIcp: RegrasIcp): ResumoCamadas => {
+  const auditorias = auditoriasPorDominio(fonteAquisicao(base, dadosAquisicao));
+  return resumirCamadas(icpPorCamadas(base, regrasIcp, c => (auditorias.get(`id:${c.id}`) ?? auditorias.get(dominio(c.dominio)))?.nivel ?? null));
+});

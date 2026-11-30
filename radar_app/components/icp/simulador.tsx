@@ -3,6 +3,7 @@
 import type { Alavancas, RegrasIcp } from '@/lib/icp';
 import type { simular } from '@/lib/icp';
 import { cn } from '@/lib/utils';
+import type { ResumoCamadas } from '@/lib/icp-camadas';
 
 export const COR_TIER_ICP = { A: 'var(--vr-ok)', B: 'var(--vr-cool)', C: 'var(--vr-border-strong)' } as const;
 type Simulacao = ReturnType<typeof simular>;
@@ -10,33 +11,44 @@ type Simulacao = ReturnType<typeof simular>;
 /** Posição de cada UF num grid 8×10 (cartograma simplificado do Brasil). */
 const POS: Record<string, [number, number]> = { AP: [5, 1], CE: [7, 2], PE: [8, 3], BA: [7, 4], GO: [5, 5], DF: [6, 5], MG: [6, 6], ES: [7, 6], SP: [5, 7], RJ: [6, 7], PR: [4, 8], SC: [4, 9], RS: [3, 10] };
 
-export function Definicao({ sim, regras, al }: { sim: Simulacao; regras: RegrasIcp; al: Alavancas }) {
-  const rotuloExcl = { regiao: 'Fora da região', porte: 'Porte fora da faixa', ramo: 'Ramo sem classificação', b2c: 'B2C, martech e adtech', outro: 'Outras exclusões registradas' } as const;
+/** ICP em camadas (modelo 2): cada conta num nível só, então os quatro cartões somam a base. */
+export function Definicao({ camadas: k, regiao }: { camadas: ResumoCamadas; regiao: string[] }) {
+  const { A1, A2, B1, B2, C } = k.porNivel;
+  const pct = (n: number) => `${Math.round((100 * n) / Math.max(1, k.total))}% da base`;
   return (
-    <section aria-label="Definição do ICP" className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-      <Cartao borda="var(--vr-ok)" rotulo="Principal" corRotulo="var(--vr-ok)" n={sim.nA} titulo="Serviços de tecnologia B2B" nota={sim.oficial ? `${sim.aValidadas} de ${sim.nA} Tier A formalmente validadas. Demais: qualificação pendente ou provisória.` : "Contas Tier A no cenário simulado, sem alterar o ICP oficial."}>
-        <Chip>ramo principal: serviços</Chip>
-        <Chip>sede {al.regiao.join('/') || '—'}</Chip>
-        <Chip>faturamento {regras.faturamentoAlvo.split(' (')[0].replace(' por ano', '')}</Chip>
-        <Chip forte>{al.minGatilhos ? `≥ ${al.minGatilhos} gatilhos comportamentais` : 'gatilhos comportamentais: opcional'}</Chip>
-      </Cartao>
-      <Cartao borda="var(--vr-cool)" rotulo="Secundário · decisão pendente" corRotulo="var(--vr-cool)" n={sim.saasAfetadas} titulo="Software e SaaS B2B maduro" nota={`${Math.round((100 * sim.saasAfetadas) / sim.linhas.length)}% da base está aqui esperando a decisão sobre SaaS. É a maior alavanca do ICP.`}>
-        <Chip>produto como receita</Chip>
-        <Chip>{al.saas ? 'no simulador: conta como principal' : 'hoje fica no Tier B'}</Chip>
-      </Cartao>
-      <Cartao tracejado rotulo="Adjacente · fora da base" n={0} titulo="Serviços profissionais e financeiros" nota="Braços definidos no ICP original, sem contas na base enquanto o foco é TI.">
-        <Chip>advocacia full-service</Chip>
-        <Chip>auditoria e tributário</Chip>
-        <Chip>cooperativas, seguros, consórcios</Chip>
-      </Cartao>
-      <Cartao borda="var(--vr-risk)" rotulo="Exclusões" corRotulo="var(--vr-risk)" n={sim.nC}>
-        {sim.exclusoes.map(e => (
-          <div key={e.motivo} className="flex w-full justify-between py-0.5 text-sm">
-            <span className="text-text-2">{rotuloExcl[e.motivo]}</span>
-            <span className="vr-data">{e.n}</span>
-          </div>
-        ))}
-      </Cartao>
+    <section aria-labelledby="def-t" className="flex flex-col gap-3">
+      <div>
+        <h2 id="def-t" className="font-display text-xl font-semibold">
+          Tecnologia B2B customizável com processo de compra longo
+        </h2>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <Chip>serviço de TI ou produto configurável (SaaS de prateleira fica fora da tese)</Chip>
+          <Chip>sede {regiao.join('/') || '—'}</Chip>
+          <Chip>porte de referência R$ 10 a 100 mi: não elimina; acima de 100 mi, teto A2</Chip>
+        </div>
+      </div>
+      <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4" aria-label={`${k.total} contas: A1 ${A1}, A2 ${A2}, B ${B1 + B2}, C ${C}`}>
+        <Cartao borda="var(--vr-ok)" rotulo="A1 · tese e dor" corRotulo="var(--vr-ok)" n={A1} titulo="Abordar primeiro" nota={`${pct(A1)}. Tese, dor identificada e sede confirmada.`}>
+          {k.dores.length ? k.dores.map(d => <Chip key={d.dor} forte>{d.dor} · {d.n}</Chip>) : <Chip>nenhuma dor identificada</Chip>}
+        </Cartao>
+        <Cartao borda="var(--vr-ok)" rotulo="A2 · tese" corRotulo="var(--vr-ok)" n={A2} titulo="Encaixe na tese, sem dor ainda" nota={`${pct(A2)}. ${k.teseInferida === A1 + A2 ? `Em todas as ${A1 + A2} contas A1 e A2` : `Em ${k.teseInferida} das ${A1 + A2} contas A1 e A2`} a tese ainda é inferida: falta comprovar customização e processo longo.`}>
+          <Chip>customização e processo longo</Chip>
+          {k.acimaDoTeto > 0 && <Chip>porte acima de R$ 100 mi (atenção) · {k.acimaDoTeto}</Chip>}
+        </Cartao>
+        <Cartao borda="var(--vr-cool)" rotulo="B · tese incompleta" corRotulo="var(--vr-cool)" n={B1 + B2} titulo="Pesquisar antes de abordar" nota={`${pct(B1 + B2)}. Falta evidência de customização ou de processo longo.`}>
+          <Chip>B1 tese parcial · {B1}</Chip>
+          <Chip>B2 sem evidência · {B2}</Chip>
+          {k.prateleira > 0 && <Chip>produto de prateleira · {k.prateleira}</Chip>}
+        </Cartao>
+        <Cartao borda="var(--vr-risk)" rotulo="C · fora dos filtros" corRotulo="var(--vr-risk)" n={C}>
+          {k.filtros.map(f => (
+            <div key={f.filtro} className="flex w-full justify-between gap-2 py-0.5 text-sm">
+              <span className="text-text-2">{f.filtro}</span>
+              <span className="vr-data">{f.n}</span>
+            </div>
+          ))}
+        </Cartao>
+      </div>
     </section>
   );
 }
@@ -115,11 +127,11 @@ export function Simulador({
       <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-3.5">
         <div>
           <h2 id="sim-t" className="font-display text-xl font-semibold">
-            Simulador de ICP
+            Simulador do Tier oficial
           </h2>
           <p className="mt-0.5 text-sm text-text-3">{sim.oficial ? "ICP oficial · classificação gravada no Supabase. Mude uma regra para iniciar a simulação." : "Cenário simulado · alterações não são gravadas no Supabase."}</p>
         </div>
-        <Interruptor ligado={al.saas} rotulo="Software e SaaS como ramo principal" sub={`Decide a pendência sobre SaaS · ${sim.saasAfetadas} contas afetadas`} onMudar={() => onMudar({ saas: !al.saas })} />
+        <Interruptor ligado={al.saas} rotulo="Software e SaaS como ramo principal" sub={`No ICP em camadas, SaaS configurável já entra na tese · ${sim.saasAfetadas} contas no Tier oficial`} onMudar={() => onMudar({ saas: !al.saas })} />
         <Interruptor ligado={al.sedeNaoConfirmada} rotulo="Aceitar sede ainda não confirmada na Receita" sub="No cenário simulado, aceitar sede sem confirmação documental" onMudar={() => onMudar({ sedeNaoConfirmada: !al.sedeNaoConfirmada })} />
         <Interruptor
           ligado={al.exigirFaturamento}
