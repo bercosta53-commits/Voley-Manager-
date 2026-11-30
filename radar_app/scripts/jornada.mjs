@@ -329,6 +329,17 @@ try {
   const rotuloAlvo = await pagina.getByRole('img', { name: /^Ambiente das contas:/ }).getAttribute('aria-label');
   const noAlvo = [...rotuloAlvo.matchAll(/ (\d+)/g)].reduce((n, m) => n + Number(m[1]), 0);
   const foraAlvo = Number((await pagina.locator('main').innerText()).match(/(\d+) fora do mapa/)?.[1] ?? 0);
+  // A visualização por vertical preserva os mesmos pontos e o zoom não muda o recorte.
+  const grafico = pagina.locator('svg[aria-label^="Ambiente das contas:"]');
+  const qtdPontos = await grafico.locator('circle[role="button"]').count();
+  conferir(await pagina.getByRole('button', { name: 'Por vertical', exact: true }).getAttribute('aria-pressed') === 'true' && qtdPontos === noAlvo, 'radar por vertical preserva todas as contas');
+  await pagina.getByRole('button', { name: 'Aumentar zoom' }).click();
+  conferir((await pagina.getByRole('button', { name: 'Restaurar zoom' }).innerText()) === '150%' && await grafico.locator('circle[role="button"]').count() === qtdPontos, 'zoom vetorial amplia sem remover pontos');
+  await pagina.getByRole('button', { name: 'Restaurar zoom' }).click();
+  await pagina.getByRole('button', { name: 'Por eixos', exact: true }).click();
+  conferir(await grafico.getByText('ICP forte', { exact: true }).count() === 1 && await grafico.locator('circle[role="button"]').count() === qtdPontos, 'alternar para eixos preserva pontos');
+  await pagina.getByRole('button', { name: 'Por vertical', exact: true }).click();
+
   conferir(noAlvo + foraAlvo === base.contas.length && (await pagina.getByRole('heading', { name: 'Decisão de abordagem' }).count()) === 1, 'ambiente: alvo + fora do mapa = todas as contas, com a decisão de abordagem', `${noAlvo} + ${foraAlvo}`);
   await pagina.goto(app.url('/radar?v=lista'), { waitUntil: 'networkidle' });
   await pagina.getByRole('heading', { name: 'Prioridade de contas' }).waitFor();
