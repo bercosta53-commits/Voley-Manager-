@@ -325,11 +325,22 @@ try {
   // comparação limitada a três e estado preservado na URL ao recarregar
   // a visão padrão é o ambiente de decisão: o alvo põe no mapa todas as contas (ou conta as que ficam fora)
   await pagina.goto(app.url('/radar'), { waitUntil: 'networkidle' });
-  await pagina.getByRole('heading', { name: 'Ambiente das contas' }).waitFor();
+  await pagina.getByRole('heading', { name: 'Proximidade do Sweet Spot' }).waitFor();
   const rotuloAlvo = await pagina.getByRole('img', { name: /^Ambiente das contas:/ }).getAttribute('aria-label');
   const noAlvo = [...rotuloAlvo.matchAll(/ (\d+)/g)].reduce((n, m) => n + Number(m[1]), 0);
   const foraAlvo = Number((await pagina.locator('main').innerText()).match(/(\d+) fora do mapa/)?.[1] ?? 0);
   // A visualização por vertical preserva os mesmos pontos e o zoom não muda o recorte.
+  const conciliacao = pagina.getByText(/^Conferir classes × proximidade/);
+  await conciliacao.click();
+  const matriz = pagina.getByRole('table', {name:'Conciliação de classes e proximidade'});
+  const totais = await matriz.evaluate(el=>{
+    const rows = [...el.querySelectorAll('tbody tr')].map(r=>[...r.querySelectorAll('td')].map(c=>Number(c.textContent)));
+    const footer = [...el.querySelectorAll('tfoot td')].map(c=>Number(c.textContent));
+    const sweetClasses = [...el.querySelectorAll('tbody tr')].filter(r=>['A1','A2'].includes(r.querySelector('th').textContent)).reduce((n,r)=>n+Number(r.lastElementChild.textContent),0);
+    return {linhas:rows.every(r=>r.slice(0,-1).reduce((a,b)=>a+b,0)===r.at(-1)),colunas:footer.every((n,i)=>rows.reduce((sum,r)=>sum+r[i],0)===n),total:footer.at(-1),centro:footer[0],sweetClasses};
+  });
+  conferir(totais.linhas && totais.colunas && totais.total===base.contas.length && totais.centro===totais.sweetClasses, 'conciliação classe e proximidade fecha linhas, colunas e sweet spot');
+  await conciliacao.click();
   const grafico = pagina.locator('svg[aria-label^="Ambiente das contas:"]');
   const qtdPontos = await grafico.locator('circle[role="button"]').count();
   conferir(await pagina.getByRole('button', { name: 'Por cluster', exact: true }).getAttribute('aria-pressed') === 'true' && qtdPontos === noAlvo, 'radar por vertical preserva todas as contas');
